@@ -57,6 +57,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
     await s.saveCommitment({ name: 'Trabalho', kind: 'weekly', slots: [{ id: 'a', days: [1, 2, 3, 4, 5], startMin: 9 * 60, endMin: 17 * 60 }], startDate: k(-40) });
     await s.saveCommitment({ name: 'trabalho', kind: 'once', start: at(-6, 10), end: at(-6, 13) });
     await s.saveCommitment({ name: 'Academia', kind: 'daily', slots: [{ id: 'd', startMin: 6 * 60, endMin: 7 * 60 }], startDate: k(-40) });
+    await s.saveCommitment({ name: 'Dormir', kind: 'daily', resumo: true, slots: [{ id: 'n', startMin: 22 * 60, endMin: 6 * 60 + 30 }], startDate: k(-40) });
   }, { png: PNG });
   await page.reload({ waitUntil: 'networkidle' });
   await wait(600);
@@ -86,6 +87,8 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   const foot = await sheet().locator('[data-ref="resumo-foot"]').innerText();
   assert(/Também se chama/.test(foot) && /único/.test(foot), `o cadastro avisa que há outro com o mesmo nome (${foot.slice(0, 70)}…)`);
   assert(!(await sheet().locator('input[name=resumo]').isChecked()), '"Incluir no resumo" começa desligado');
+  const swW = await sheet().locator('.sw').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
+  assert(swW.length >= 2 && swW.every((w) => w === 51), `os switches aparecem inteiros (${swW.join(', ')}px)`);
   await sheet().locator('input[name=resumo]').evaluate((el) => el.closest('label').click()); await wait(150);
   await sheet().locator('[data-sheet=right]').click(); await wait(500);
   const dlg = await page.locator('.alert').last().innerText();
@@ -106,25 +109,30 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   console.log('Resumo');
   await tab('summary');
   for (const [id, label] of [['programas', 'Programas'], ['cat:aventura', 'Aventura'], ['cat:cultura', 'Cultura'], ['grp:trabalho', 'Trabalho']]) {
-    const ui = (await view('summary').locator(`[data-kpi="${id}"] ${id === 'programas' ? '.hero-v' : '.kpi-v'}`).innerText()).replace(/\s+/g, '');
-    const ex = await expected(id, '7d', 'total');
+    const raw = id === 'programas' ? (await view('summary').locator('.sm-total').innerText()).split('·')[0] : await view('summary').locator(`[data-kpi="${id}"] .mrow-v`).innerText();
+    const ui = raw.replace(/\s+/g, '');
+    const ex = (await expected(id, '7d', 'total')).replace(/\s+/g, '');
     assert(ui === ex, `${label}: ${ui} (esperado ${ex})`);
   }
-  assert((await view('summary').locator('[data-kpi="cat:aventura"] .kpi-v').innerText()).trim() === '6h30', 'Aventura nos últimos 7 dias = 3h + 3h30 (o "não aconteceu" e o futuro ficam de fora)');
-  assert((await view('summary').locator('[data-kpi="cat:cultura"] .kpi-v').innerText()).trim() === '2h', 'Cultura = o evento de 2h (a visita "não aconteceu" ao museu não conta)');
+  assert((await view('summary').locator('[data-kpi="cat:aventura"] .mrow-v').innerText()).trim() === '6h30', 'Aventura nos últimos 7 dias = 3h + 3h30 (o "não aconteceu" e o futuro ficam de fora)');
+  assert((await view('summary').locator('[data-kpi="cat:cultura"] .mrow-v').innerText()).trim() === '2h', 'Cultura = o evento de 2h (a visita "não aconteceu" ao museu não conta)');
   assert(await view('summary').locator('[data-kpi="grp:academia"]').count() === 0, 'compromisso sem "Incluir no resumo" não aparece');
   await shot('02-resumo');
   await view('summary').locator('[data-mode=day]').click(); await wait(250);
   const nz = (x) => x.replace(/\s+/g, '');
-  assert(nz(await view('summary').locator('[data-kpi="cat:aventura"] .kpi-v').innerText()) === nz(`${await expected('cat:aventura', '7d', 'day')}/dia`), 'Por dia: média por dia corrido');
+  assert(nz(await view('summary').locator('[data-kpi="cat:aventura"] .mrow-v').innerText()) === nz(`${await expected('cat:aventura', '7d', 'day')}/dia`), 'Por dia: média por dia corrido');
   await view('summary').locator('[data-mode=biz]').click(); await wait(250);
-  const bizUi = (await view('summary').locator('[data-kpi="grp:trabalho"] .kpi-v').innerText()).replace(/\s+/g, '');
+  const bizUi = (await view('summary').locator('[data-kpi="grp:trabalho"] .mrow-v').innerText()).replace(/\s+/g, '');
   assert(bizUi === nz(`${await expected('grp:trabalho', '7d', 'biz')}/dia útil`), `Por dia útil (Trabalho): ${bizUi}`);
-  assert(/dia útil|dias úteis/.test(await view('summary').locator('[data-ref=cap]').innerText()), 'a legenda explica a conta (só dias úteis)');
+  assert(/7 dias · \d+ dias? út/.test(await view('summary').locator('[data-ref=cap]').innerText()), 'a linha de cima diz quantos dias e dias úteis tem o período');
+  await view('summary').locator('[data-act=info]').click(); await wait(500);
+  assert(/dias úteis/.test(await sheet().innerText()) && /Carnaval/.test(await sheet().innerText()), 'o ⓘ explica a conta (dias úteis, feriados)');
+  await sheet().locator('[data-sheet=left]').click(); await wait(400);
   await view('summary').locator('[data-mode=total]').click(); await wait(250);
   // barra "Seu tempo"
-  const legend = await view('summary').locator('.lg-row .lg-l').allInnerTexts();
-  assert(legend[0].startsWith('Programas') && legend.includes('Trabalho') && legend[legend.length - 1] === 'Sem registro', `"Seu tempo": programas, compromissos e o que ficou sem registro (${legend.join(', ')})`);
+  const legend = (await view('summary').locator('.legend .lg-i').allInnerTexts()).map((x) => x.replace(/\s+\d+%$/, '').trim());
+  assert(legend[0] === 'Programas' && legend.includes('Trabalho') && legend.includes('Dormir') && legend[legend.length - 1] === 'Sem registro', `"Seu tempo": programas, compromissos e o que ficou sem registro (${legend.join(', ')})`);
+  assert(await view('summary').locator('.kpi, .spark, .hero-v').count() === 0 && await view('summary').locator('.mrow').count() >= 6, 'tela principal enxuta: uma linha com barra por item');
   await view('summary').locator('.tseg').first().click(); await wait(200);
   assert(/Programas/.test(await view('summary').locator('[data-ref=tip]').innerText()), 'tocar numa parte da barra mostra o valor');
   // detalhes ao tocar
@@ -138,19 +146,28 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   assert(/: 3h30$/.test(await sheet().locator('[data-ref=dtip]').innerText()), 'tocar numa coluna mostra o valor do dia (anteontem: 3h30)');
   await shot('03-detalhe');
   await sheet().locator('[data-sheet=left]').click(); await wait(400);
+  await view('summary').locator('[data-kpi="grp:dormir"]').click(); await wait(700);
+  const heads = await sheet().locator('.sec-h span').allTextContents();
+  const counts = await sheet().locator('.group').evaluateAll((gs) => gs.map((g) => g.querySelectorAll('.dt-row').length));
+  const smalls = await sheet().locator('.sec-h small').allTextContents();
+  console.log('     dormir:', JSON.stringify(heads), JSON.stringify(counts));
+  assert(new Set(heads).size === heads.length && counts.every((n) => n === 1), 'Dormir: cada noite aparece uma vez, no dia em que começou (sem "duplicado")');
+  assert(smalls[smalls.length - 1] === 'começou antes do período' && /no período/.test(await sheet().locator('.dt-row').last().innerText()), 'a noite que começou antes do período fica no dia dela, marcada (só as horas depois da meia-noite contam)');
+  await shot('03b-dormir');
+  await sheet().locator('[data-sheet=left]').click(); await wait(400);
   await view('summary').locator('[data-kpi="grp:trabalho"]').click(); await wait(700);
   const subs = await sheet().locator('.dt-row .row-sub').allInnerTexts();
   assert(subs.some((x) => /semanal/.test(x)) && subs.some((x) => /único/.test(x)), 'Trabalho junta o semanal e o único (mesmo nome)');
   await sheet().locator('[data-sheet=left]').click(); await wait(400);
   // períodos
   await view('summary').locator('[data-period="30d"]').click(); await wait(300);
-  assert((await view('summary').locator('[data-kpi="cat:aventura"] .kpi-v').innerText()).trim() === '9h30', '30 dias inclui a trilha de 12 dias atrás (9h30)');
+  assert((await view('summary').locator('[data-kpi="cat:aventura"] .mrow-v').innerText()).trim() === '9h30', '30 dias inclui a trilha de 12 dias atrás (9h30)');
   await view('summary').locator('[data-period="custom"]').click(); await wait(300);
   assert(await view('summary').locator('.sm-custom input[name=from]').isVisible(), '"Período" mostra as datas de início e fim');
   const k2 = await page.evaluate(async () => { const t = await import('./js/time.js'); return t.dateKey(t.addDays(Date.now(), -2)); });
   await view('summary').locator('.sm-custom input[name=from]').fill(k2);
   await view('summary').locator('.sm-custom input[name=to]').fill(k2); await wait(300);
-  assert((await view('summary').locator('[data-kpi="cat:aventura"] .kpi-v').innerText()).trim() === '3h30', 'período escolhido (só anteontem): 3h30 em Paquetá');
+  assert((await view('summary').locator('[data-kpi="cat:aventura"] .mrow-v').innerText()).trim() === '3h30', 'período escolhido (só anteontem): 3h30 em Paquetá');
 
   // ---------- 4) fotos na Agenda e em Afazeres ----------
   console.log('Fotos');

@@ -128,17 +128,20 @@ borda mostra que tem mais).
   agora). Ficam de fora: "não aconteceu", o que ainda vai acontecer, Plano B sem escolha e horários avulsos.
   Itens que atravessam a meia-noite contam as horas em cada dia.
 - **Períodos**: últimos 7 dias, últimos 30 dias (os dois incluem hoje) ou **Período** (escolha as datas; o fim nunca
-  passa de hoje). Cada número compara com o período anterior do mesmo tamanho ("▲ 2h vs 7 dias antes").
+  passa de hoje). Os detalhes comparam com o período anterior do mesmo tamanho ("▲ 2h vs 7 dias antes").
 - **Total / Por dia / Por dia útil**: por dia = total ÷ dias do período; por dia útil = horas feitas em dias úteis ÷
   número de dias úteis. Dias úteis: segunda a sexta, menos os feriados nacionais e Carnaval (seg e ter), Sexta-feira
   Santa e Corpus Christi.
 - **Compromissos**: entram os que têm **Incluir no resumo** ligado no cadastro. Compromissos com o **mesmo nome**
   (sem diferenciar maiúsculas e acentos) contam juntos — ex.: um "Trabalho" semanal e um "Trabalho" único. Ligar ou
   desligar num deles vale para todos com esse nome, e o app avisa quais são antes de salvar.
-- **Seu tempo**: uma barra mostra como as horas do período se dividiram entre programas, os compromissos do resumo e
-  o que ficou sem registro.
-- Tocar em qualquer número abre os detalhes: total, por dia, por dia útil, quantas vezes, um gráfico por dia e a lista
-  do que foi contado (como no Histórico, com a foto do local e o horário).
+- **Tela principal**: a barra **Seu tempo** (como as horas do período se dividiram entre programas, os compromissos
+  do resumo e o que ficou sem registro) e duas listas — **Programas** (por categoria) e **Compromissos** — com uma
+  barra e as horas de cada um. O **ⓘ** no topo explica como tudo é calculado.
+- Tocar numa linha abre os detalhes: total, por dia, por dia útil, quantas vezes, a comparação com o período
+  anterior, um gráfico por dia e a lista do que foi contado (como no Histórico, com a foto do local e o horário).
+  Cada item aparece no dia em que **começou**; o que começou antes do período (ex.: a noite de sono que começou na
+  véspera do primeiro dia) aparece no dia dele, marcado, contando só as horas dentro do período.
 
 ### Notificações
 - Em qualquer item com horário (evento, visita a local, horário avulso, compromisso), toque no **sino**
