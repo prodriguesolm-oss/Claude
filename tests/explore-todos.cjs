@@ -80,7 +80,7 @@ const day = (offset) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDat
   // ---------- 1) abas ----------
   console.log('Abas');
   const tabs = await page.locator('.tab span').allInnerTexts();
-  assert(J(tabs) === J(['Agenda', 'Afazeres', 'Explorar', 'Compromissos', 'Favoritos', 'Histórico']), `ordem das abas: ${tabs.join(' | ')}`);
+  assert(J(tabs) === J(['Agenda', 'Afazeres', 'Explorar', 'Compromissos', 'Favoritos', 'Histórico', 'Resumo']), `ordem das abas: ${tabs.join(' | ')}`);
 
   // ---------- 2) Explorar ----------
   console.log('Explorar');

@@ -105,6 +105,7 @@ export function commitmentRow(c, now = Date.now()) {
 }
 
 export function occRow(o) {
+  const place = (o.kind === 'visit' || o.kind === 'event') && o.placeId ? state.places.find((p) => p.id === o.placeId) : null;
   const sub = o.kind === 'commitment' ? (o.recurring ? `Compromisso ${(FREQ_LABEL[o.freq] || '').toLowerCase()}` : 'Compromisso')
     : o.kind === 'event' ? o.subtitle
       : o.kind === 'item' ? (o.subtitle ? `Avulso · ${o.subtitle}` : 'Horário avulso')
@@ -113,6 +114,7 @@ export function occRow(o) {
     <span class="occ-bar c-${colorOf(o)}"></span>
     <div class="occ-times"><b>${fmtHM(o.start)}</b><span>${fmtHM(o.end)}</span></div>
     <div class="row-main"><div class="row-title">${o.opt && o.opt.of > 1 ? html`<span class="opt-tag">${o.opt.letter}</span>` : ''}${o.title}</div><div class="row-sub">${ic(KIND_ICON[o.kind], 'i xs')} ${sub}${o.overridden ? ' · alterado só desta vez' : ''}</div></div>
+    ${place?.thumb ? html`<img class="occ-ph" src="${place.thumb}" alt="" loading="lazy" decoding="async">` : ''}
     ${o.status === 'done' ? ic('checkCircleFill', 'i ok') : o.status === 'missed' ? ic('ban', 'i muted') : o.status === 'ongoing' ? html`<span class="badge live">Agora</span>` : ''}
   </button>`;
 }

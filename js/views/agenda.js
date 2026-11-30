@@ -299,6 +299,7 @@ export function createAgendaView() {
     const zones = html`<div class="tl-ext" style="top:${-EXT_B * PX}px;height:${EXT_B * PX}px"><span>${dayName(addDays(ds, -1))} · noite</span></div>
       <div class="tl-ext" style="top:${total}px;height:${EXT_A * PX}px"><span>${dayName(de)} · madrugada</span></div>`;
 
+    const placeById = new Map(state.places.map((p) => [p.id, p]));
     const blocks = items.map((it) => {
       const o = it.o;
       const outside = o.end <= ds || o.start >= de; // só na noite anterior / madrugada seguinte
@@ -310,10 +311,14 @@ export function createAgendaView() {
       const sub = o.status === 'choose' ? 'Qual você fez? Deslize ← a que não fez'
         : o.kind === 'event' ? o.subtitle : o.kind === 'visit' ? 'Visita' : o.kind === 'item' ? o.subtitle : o.recurring ? (FREQ_LABEL[o.freq] || '') : '';
       const isOpt = o.opt && o.opt.of > 1;
-      return html`<div class="tl-b c-${colorOf(o)} k-${o.kind} st-${o.status} ${it.conflict ? 'conflict' : ''} ${compact ? 'compact' : ''} ${isOpt ? 'is-opt' : ''} ${outside ? 'ext-b' : ''}" data-key="${o.key}" data-start="${o.start}" data-end="${o.end}" data-cs="${o.start < vs ? 1 : 0}" data-ce="${o.end > ve ? 1 : 0}" style="top:${top}px;height:${h}px;left:${left};width:${width}">
+      // foto do local (visita) ou do local do evento: miniatura discreta no canto, se o bloco não for estreito
+      const ph = (o.kind === 'visit' || o.kind === 'event') && o.placeId ? placeById.get(o.placeId)?.thumb : null;
+      const showPh = !!ph && it.cols <= 2;
+      return html`<div class="tl-b c-${colorOf(o)} k-${o.kind} st-${o.status} ${it.conflict ? 'conflict' : ''} ${compact ? 'compact' : ''} ${isOpt ? 'is-opt' : ''} ${outside ? 'ext-b' : ''} ${showPh ? 'has-ph' : ''}" data-key="${o.key}" data-start="${o.start}" data-end="${o.end}" data-cs="${o.start < vs ? 1 : 0}" data-ce="${o.end > ve ? 1 : 0}" style="top:${top}px;height:${h}px;left:${left};width:${width}">
         <div class="tl-b-t">${isOpt ? html`<span class="opt-tag">${o.opt.letter}</span>` : ''}${it.conflict ? ic('alert', 'i xxs warn-ic') : ''}${o.status === 'done' ? ic('check', 'i xxs') : ''}${o.remind != null && (o.status === 'planned' || o.status === 'ongoing') ? ic('bell', 'i xxs bell-ic') : ''}${o.title}${compact ? html`<span class="tl-b-inline"> · ${fmtHM(o.start)}</span>` : ''}</div>
         ${compact ? '' : html`<div class="tl-b-s">${fmtRange(o.start, o.end)}${sub ? ` · ${sub}` : ''}</div>`}
         ${o.recurring ? html`<span class="tl-b-rep">${ic('repeat', 'i xxs')}</span>` : ''}
+        ${showPh ? html`<img class="tl-ph" src="${ph}" alt="" loading="lazy" decoding="async">` : ''}
         ${compact || o.end > ve ? '' : html`<span class="tl-grip"></span>`}
       </div>`;
     });

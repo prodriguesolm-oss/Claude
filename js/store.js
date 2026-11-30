@@ -4,6 +4,7 @@
 
 import * as db from './db.js';
 import { sweep, applyMove, historyFor, historyId, optGroups, optMembers, occByKey, inHistory, ruleOf, sameRule, startedBefore } from './schedule.js';
+import { sameNameCommitments } from './summary.js';
 import { uid, norm } from './util.js';
 
 export const DEFAULT_SETTINGS = {
@@ -426,7 +427,11 @@ export async function deleteItem(id) { await commit([del('items', id)]); }
 
 // ---------- compromissos ----------
 
-export async function saveCommitment(input) {
+/**
+ * opts.syncResumo: "Incluir no resumo" vale para todos os compromissos com o mesmo nome —
+ * os outros com esse nome passam a ter o mesmo valor (na mesma gravação, um passo só no ↶).
+ */
+export async function saveCommitment(input, { syncResumo = false } = {}) {
   const now = Date.now();
   const prev = input.id ? state.commitments.find((x) => x.id === input.id) : null;
   const c = {
@@ -441,7 +446,13 @@ export async function saveCommitment(input) {
   }
   if (c.kind !== 'once') { c.start = null; c.end = null; }
   else { c.slots = []; if (!c.past?.length) c.overrides = {}; }
-  await commit([put('commitments', c)]);
+  const ops = [put('commitments', c)];
+  if (syncResumo) {
+    for (const o of sameNameCommitments(state, c.name, c.id)) {
+      if (!!o.resumo !== !!c.resumo) ops.push(put('commitments', { ...o, resumo: !!c.resumo, updatedAt: now }));
+    }
+  }
+  await commit(ops);
   await runSweep();
   return c;
 }

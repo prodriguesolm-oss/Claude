@@ -14,9 +14,23 @@ import { pushReady } from './push.js';
 import { resolveConflicts, confirmSeries } from './conflicts.js';
 import { processPhoto } from './photo.js';
 import { uid, matchScore, byName } from './util.js';
+import { sameNameCommitments } from './summary.js';
 import {
-  MIN, DAY, roundUp, minutesOfDay, fmtMin, parseHM, atMinutes, dateKey, WD_CAP, fmtDayLong, fmtRange,
+  MIN, DAY, roundUp, minutesOfDay, fmtMin, parseHM, atMinutes, dateKey, WD_CAP, fmtDayLong, fmtRange, fmtDateShort,
 } from './time.js';
+
+/** "semanal (seg, qua)", "único (30 nov)" — para avisos sobre compromissos com o mesmo nome */
+function describeCommitment(c) {
+  if (c.kind === 'once') return `único${c.start ? ` (${fmtDateShort(c.start)})` : ''}`;
+  if (c.kind === 'daily') return 'diário';
+  if (c.kind === 'monthly') {
+    const md = [...new Set((c.slots || []).flatMap((s) => s.monthDays || []))].sort((a, b) => a - b);
+    return `mensal${md.length ? ` (dia ${md.join(', ')})` : ''}`;
+  }
+  const order = [1, 2, 3, 4, 5, 6, 0];
+  const days = [...new Set((c.slots || []).flatMap((s) => s.days || []))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  return `semanal${days.length ? ` (${days.map((d) => WD_CAP[d].toLowerCase()).join(', ')})` : ''}`;
+}
 
 const CAT_OPTIONS = [['', 'Nenhuma'], ['cultura', 'Cultura'], ['aventura', 'Aventura'], ['bares', 'Bares e restaurantes'], ['outros', 'Outros']];
 
@@ -463,6 +477,9 @@ export function openCommitmentForm({ id = null, prefill = {} } = {}) {
   const startDate = prev?.startDate || dateKey(Date.now());
   const untilDate = prev?.untilDate || '';
   const REC = 'kind=daily|weekly|monthly';
+  // "Incluir no resumo" vale para o nome: se outro compromisso com este nome já está no resumo, este também está
+  const resumoOn = !!prev && (!!prev.resumo || sameNameCommitments(state, prev.name, prev.id).some((o) => o.resumo));
+  const RESUMO_FOOT = 'Soma as horas na aba Resumo (ex.: trabalho, dormir).';
 
   const ctl = openSheet({
     title: prev ? 'Editar compromisso' : prefill.optionOf ? 'Plano B: compromisso' : 'Novo compromisso',
@@ -471,6 +488,8 @@ export function openCommitmentForm({ id = null, prefill = {} } = {}) {
       <div class="form-group">${textCell('name', 'Nome', prev?.name || '', { placeholder: 'Ex.: Terapia, Trabalho, Academia', required: true })}</div>
       <div class="form-group">${switchCell('todo', 'Incluir em Afazeres', !!prev?.todo, 'checklist')}</div>
       <div class="group-foot">Aparece na aba Afazeres. Bom para terapia, consultas…; deixe desligado para rotina como dormir e trabalho.</div>
+      <div class="form-group">${switchCell('resumo', 'Incluir no resumo', resumoOn, 'chart')}</div>
+      <div class="group-foot" data-ref="resumo-foot">${RESUMO_FOOT}</div>
       <div class="group-label">Frequência</div>
       <div class="form-group pad">${segHTML('kind', FREQS, kind)}</div>
       <div data-show-when="${REC}">
@@ -505,7 +524,22 @@ export function openCommitmentForm({ id = null, prefill = {} } = {}) {
       const name = f.elements.name.value.trim();
       if (!name) { shake(f.elements.name.closest('.cell')); toast('Dê um nome ao compromisso', { icon: 'alert' }); return false; }
       const k = f.elements.kind.value;
-      const data = { id: prev?.id, name, kind: k, remind: readRemind(f), todo: !!f.elements.todo?.checked };
+      // "Incluir no resumo" vale para todos com o mesmo nome: se mudou para o grupo, avisa quem mais muda
+      const wantResumo = !!f.elements.resumo?.checked;
+      const sameName = sameNameCommitments(state, name, prev?.id);
+      const syncResumo = sameName.some((o) => !!o.resumo !== wantResumo);
+      const activeSame = sameName.filter((o) => !o.ended);
+      if (syncResumo && activeSame.length) {
+        const n = activeSame.length;
+        const ok = await confirmDialog({
+          title: wantResumo ? `Os outros “${name}” também vão entrar no resumo` : `Os outros “${name}” também vão sair do resumo`,
+          message: `${n === 1 ? 'Existe outro compromisso' : `Existem outros ${n} compromissos`} com esse nome: ${activeSame.map(describeCommitment).join(' · ')}. No resumo, compromissos com o mesmo nome contam juntos, então ${wantResumo ? 'todos passam a entrar' : 'todos saem'}.`,
+          ok: wantResumo ? `Incluir ${n === 1 ? 'os dois' : `os ${n + 1}`}` : `Tirar ${n === 1 ? 'os dois' : `os ${n + 1}`}`,
+          cancel: 'Voltar',
+        });
+        if (!ok) return false;
+      }
+      const data = { id: prev?.id, name, kind: k, remind: readRemind(f), todo: !!f.elements.todo?.checked, resumo: wantResumo };
       if (k !== 'once') {
         const readSlots = [...c.body.querySelectorAll('.slot')].map((el) => {
           const slot = { id: el.dataset.slot, startMin: parseHM(el.querySelector('[data-f=start]').value), endMin: parseHM(el.querySelector('[data-f=end]').value) };
@@ -527,7 +561,7 @@ export function openCommitmentForm({ id = null, prefill = {} } = {}) {
         if (prev && prev.kind !== 'once') data.overrides = prev.overrides || {};
         const ok = await confirmSeries({ ...prev, ...data, id: prev?.id || 'new', overrides: data.overrides || {} });
         if (!ok) return false;
-        const saved = await saveCommitment(data);
+        const saved = await saveCommitment(data, { syncResumo });
         return saved;
       }
       const s = readStart(f, 'o');
@@ -540,13 +574,28 @@ export function openCommitmentForm({ id = null, prefill = {} } = {}) {
         res = await resolveConflicts({ key: prev ? `commitment:${prev.id}:once` : 'new', start: s, end, title: name });
         if (!res) return false;
       }
-      const saved = await saveCommitment({ ...data, start: res.start, end: res.end, status: null });
+      const saved = await saveCommitment({ ...data, start: res.start, end: res.end, status: null }, { syncResumo });
       await applyMoves(res.moves);
       if (await afterSave(prefill, `commitment:${saved.id}:once`)) return saved;
       return saved;
     },
   });
   bindFormWidgets(ctl.body);
+  // nome igual ao de outro compromisso: mostra quais e acompanha o "Incluir no resumo" deles (se você não mexeu)
+  const resumoEl = ctl.body.querySelector('input[name=resumo]');
+  const resumoFoot = ctl.body.querySelector('[data-ref="resumo-foot"]');
+  let resumoTouched = false;
+  resumoEl.addEventListener('change', () => { resumoTouched = true; });
+  const refreshResumo = () => {
+    const nm = ctl.body.querySelector('input[name=name]').value.trim();
+    const same = sameNameCommitments(state, nm, prev?.id);
+    const active = same.filter((o) => !o.ended);
+    if (!active.length) { resumoFoot.textContent = RESUMO_FOOT; return; }
+    if (!resumoTouched && !prev) resumoEl.checked = same.some((o) => o.resumo);
+    resumoFoot.textContent = `Também se chama “${nm}”: ${active.map(describeCommitment).join(' · ')}. No resumo, compromissos com o mesmo nome contam juntos — ligar ou desligar vale para todos.`;
+  };
+  ctl.body.querySelector('input[name=name]').addEventListener('input', refreshResumo);
+  refreshResumo();
   const slotsEl = ctl.body.querySelector('[data-ref="slots"]');
   const refreshDel = () => {
     const all = slotsEl.querySelectorAll('.slot');

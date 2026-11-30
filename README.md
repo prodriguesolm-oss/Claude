@@ -37,6 +37,9 @@ ou arrastar a pasta do projeto para o [Netlify Drop](https://app.netlify.com/dro
 
 ## O que o app faz
 
+As abas ficam na barra de baixo. Se não couberem todas na tela, a barra desliza para os lados (um esmaecido na
+borda mostra que tem mais).
+
 | Aba | Para quê |
 |---|---|
 | **Agenda** | A principal. Junta horários avulsos, eventos, visitas a locais e compromissos numa linha do tempo do dia (com a noite anterior e a madrugada seguinte) ou numa lista das próximas 3 semanas. |
@@ -45,8 +48,11 @@ ou arrastar a pasta do projeto para o [Netlify Drop](https://app.netlify.com/dro
 | **Compromissos** | Lista da sua rotina, agrupada por frequência: **diário**, **semanal**, **mensal** ou **único**. |
 | **Favoritos** | Locais e eventos marcados com ★, com filtro por tipo, e o filtro **♥ Date** com todos os locais e eventos marcados como Date. |
 | **Histórico** | Locais visitados e eventos feitos, com a foto do local; o botão **ⓘ** de cada linha mostra quando e como foi marcado (por você, automático ou importado). Um mesmo local aparece uma vez só por dia. Filtros (tipo, ★, ♥, categoria) e ordenação. Compromissos e horários avulsos não entram. |
+| **Resumo** | Painel de horas: quanto tempo foi para cada tipo de programa (aventura, cultura, bares e restaurantes, outros) e para os compromissos com **Incluir no resumo** (ex.: trabalho, dormir), nos últimos 7 dias, 30 dias ou num período escolhido — em **total**, **por dia** ou **por dia útil**. Tocar num número abre a lista do que foi contado (com foto e horário) e um gráfico por dia. |
 
 ### Agenda
+- **Foto do local**: visitas e eventos mostram uma miniatura da foto do local no canto do bloco (quando o local tem
+  foto e o bloco não está estreito). Em Afazeres a foto aparece à direita da linha.
 - **Cores pela classificação**: Aventura em verde, Cultura em amarelo, Bares e restaurantes em vermelho,
   Outros em ciano, sem classificação em cinza. Compromissos continuam azuis e horários avulsos, roxos.
 - **+** adiciona **Horário avulso** (só título e hora — ex.: "Shopping Leblon, comprar roupa", sem cadastrar
@@ -117,6 +123,23 @@ ou arrastar a pasta do projeto para o [Netlify Drop](https://app.netlify.com/dro
   - Histórico: mais recentes, mais antigos, nome (A–Z), por categoria;
   - Afazeres: data do mais próximo ao mais distante, ou o contrário.
 
+### Resumo (painel de horas)
+- **Fonte**: a própria agenda. Conta o que aconteceu — visitas, eventos e compromissos feitos (ou em andamento, até
+  agora). Ficam de fora: "não aconteceu", o que ainda vai acontecer, Plano B sem escolha e horários avulsos.
+  Itens que atravessam a meia-noite contam as horas em cada dia.
+- **Períodos**: últimos 7 dias, últimos 30 dias (os dois incluem hoje) ou **Período** (escolha as datas; o fim nunca
+  passa de hoje). Cada número compara com o período anterior do mesmo tamanho ("▲ 2h vs 7 dias antes").
+- **Total / Por dia / Por dia útil**: por dia = total ÷ dias do período; por dia útil = horas feitas em dias úteis ÷
+  número de dias úteis. Dias úteis: segunda a sexta, menos os feriados nacionais e Carnaval (seg e ter), Sexta-feira
+  Santa e Corpus Christi.
+- **Compromissos**: entram os que têm **Incluir no resumo** ligado no cadastro. Compromissos com o **mesmo nome**
+  (sem diferenciar maiúsculas e acentos) contam juntos — ex.: um "Trabalho" semanal e um "Trabalho" único. Ligar ou
+  desligar num deles vale para todos com esse nome, e o app avisa quais são antes de salvar.
+- **Seu tempo**: uma barra mostra como as horas do período se dividiram entre programas, os compromissos do resumo e
+  o que ficou sem registro.
+- Tocar em qualquer número abre os detalhes: total, por dia, por dia útil, quantas vezes, um gráfico por dia e a lista
+  do que foi contado (como no Histórico, com a foto do local e o horário).
+
 ### Notificações
 - Em qualquer item com horário (evento, visita a local, horário avulso, compromisso), toque no **sino**
   na ficha da agenda — ou ligue **Notificar antes** no formulário — e escolha a antecedência:
@@ -175,6 +198,7 @@ node tests/agenda-drag.cjs       # arrastar na agenda (gestos de toque simulados
 node tests/agenda-reorg.cjs      # Plano B, deslizar, perguntar ao sobrepor, adiantar, desfazer/refazer
 node tests/lists-filters.cjs     # filtros múltiplos e ordenação (Locais, escolha de local, Histórico)
 node tests/explore-todos.cjs     # Explorar, Afazeres, Histórico (ⓘ), ✓ em eventos, editar compromisso, meia-noite
+node tests/summary.cjs           # Resumo, "Incluir no resumo" com o mesmo nome, fotos, barra de abas
 ```
 
 Estrutura:
@@ -186,7 +210,8 @@ js/schedule.js                            lógica pura: recorrência, exceções
 js/store.js, js/db.js                     estado, ações e persistência (IndexedDB + cópia local)
 js/forms.js, js/sheets.js                 formulários, escolhas com filtros e fichas
 js/conflicts.js, js/reorg.js              perguntar ao sobrepor; Plano B, tirar da agenda, adiantar, terminar agora
-js/views/                                 abas (explore.js = Locais | Eventos; todos.js = Afazeres)
+js/views/                                 abas (explore.js = Locais | Eventos; todos.js = Afazeres; summary.js = Resumo)
+js/summary.js                             lógica do Resumo: horas por período, médias, dias úteis e feriados
 js/push.js                                inscrição e sincronização dos avisos com o servidor
 server/                                   servidor de notificações (Cloudflare Worker) — ver server/README.md
 tests/                                    testes

@@ -309,7 +309,7 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   await ctx.setOffline(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(800);
-  const offlineOk = await page.evaluate(async () => { const { state } = await import('./js/store.js'); return document.querySelectorAll('.tab').length === 6 && state.places.length === 5; });
+  const offlineOk = await page.evaluate(async () => { const { state } = await import('./js/store.js'); return document.querySelectorAll('.tab').length === 7 && state.places.length === 5; });
   assert(offlineOk, 'app abre sem internet, com todos os dados');
   await ctx.setOffline(false);
 

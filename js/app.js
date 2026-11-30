@@ -6,6 +6,7 @@ import { createAgendaView } from './views/agenda.js';
 import { createCommitmentsView, createFavoritesView, createHistoryView } from './views/lists.js';
 import { createExploreView } from './views/explore.js';
 import { createTodosView } from './views/todos.js';
+import { createSummaryView } from './views/summary.js';
 
 const TABS = [
   { id: 'agenda', label: 'Agenda', icon: 'calendar', make: createAgendaView },
@@ -14,6 +15,7 @@ const TABS = [
   { id: 'commitments', label: 'Compromissos', icon: 'repeat', make: createCommitmentsView },
   { id: 'favorites', label: 'Favoritos', icon: 'star', make: createFavoritesView },
   { id: 'history', label: 'Histórico', icon: 'history', make: createHistoryView },
+  { id: 'summary', label: 'Resumo', icon: 'chart', make: createSummaryView },
 ];
 
 const views = new Map(); // id -> { view, el, dirty }
@@ -26,7 +28,20 @@ function shell() {
     <nav class="tabbar" role="tablist" aria-label="Abas">
       ${TABS.map((t) => html`<button type="button" class="tab" role="tab" data-tab="${t.id}" aria-label="${t.label}">${ic(t.icon, 'i tab-ic')}<span>${t.label}</span></button>`)}
     </nav>
+    <div class="tabbar-fade l" aria-hidden="true"></div><div class="tabbar-fade r" aria-hidden="true"></div>
     <div id="overlays"></div>`);
+  // se as abas não couberem, a barra desliza para os lados; um esmaecido na borda mostra que tem mais
+  const bar = app.querySelector('.tabbar');
+  const fadeL = app.querySelector('.tabbar-fade.l');
+  const fadeR = app.querySelector('.tabbar-fade.r');
+  const syncFades = () => {
+    const more = bar.scrollWidth - bar.clientWidth;
+    fadeL.classList.toggle('show', more > 2 && bar.scrollLeft > 2);
+    fadeR.classList.toggle('show', more > 2 && bar.scrollLeft < more - 2);
+  };
+  bar.addEventListener('scroll', syncFades, { passive: true });
+  window.addEventListener('resize', syncFades);
+  requestAnimationFrame(syncFades);
   app.querySelector('.tabbar').addEventListener('click', (e) => {
     const b = e.target.closest('[data-tab]');
     if (!b) return;
@@ -60,6 +75,12 @@ export function show(id, opts = {}) {
     const on = b.dataset.tab === id;
     b.classList.toggle('on', on);
     b.setAttribute('aria-selected', on ? 'true' : 'false');
+    if (on) { // a aba escolhida fica inteira à vista na barra
+      const bar = b.parentElement;
+      const l = b.offsetLeft; const r = l + b.offsetWidth;
+      if (l < bar.scrollLeft) bar.scrollTo({ left: l - 8, behavior: 'smooth' });
+      else if (r > bar.scrollLeft + bar.clientWidth) bar.scrollTo({ left: r - bar.clientWidth + 8, behavior: 'smooth' });
+    }
   });
   if (opts.date != null && entry.view.goToDate) entry.view.goToDate(opts.date);
   else if (entry.dirty) { entry.view.update(); }
