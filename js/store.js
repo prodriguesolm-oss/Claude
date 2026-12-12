@@ -5,7 +5,9 @@
 import * as db from './db.js';
 import { sweep, applyMove, historyFor, historyId, optGroups, optMembers, occByKey, inHistory, ruleOf, sameRule, startedBefore } from './schedule.js';
 import { sameNameCommitments } from './summary.js';
+import { placeArea } from './places.js';
 import { uid, norm } from './util.js';
+import { thumbFromDataURL } from './photo.js';
 
 export const DEFAULT_SETTINGS = {
   // 'ask' (pergunta, com prévia de cada opção) | 'cascade' (adiar o que vem depois, no mesmo dia)
@@ -21,11 +23,13 @@ export const DEFAULT_SETTINGS = {
   defaultRemind: 60, // antecedência padrão (min) ao ligar a notificação de um item
 };
 
-const COLLECTIONS = ['places', 'events', 'visits', 'commitments', 'history', 'items'];
+// regions: regiões e sub-regiões · cats: categorias do To do e das Notas · tasks: To do · notes: Notas
+const COLLECTIONS = ['places', 'events', 'visits', 'commitments', 'history', 'items', 'regions', 'cats', 'tasks', 'notes'];
 const MIRROR_KEY = 'agentonator.mirror.v1';
 
 export const state = {
   places: [], events: [], visits: [], commitments: [], history: [], items: [],
+  regions: [], cats: [], tasks: [], notes: [],
   settings: { ...DEFAULT_SETTINGS },
   lastSweep: 0,
   persisted: null,
@@ -78,6 +82,7 @@ function writeMirror() {
       places: state.places.map(({ thumb, ...p }) => p),
       events: state.events, visits: state.visits, commitments: state.commitments,
       history: state.history, items: state.items, settings: state.settings, lastSweep: state.lastSweep,
+      regions: state.regions, cats: state.cats, tasks: state.tasks, notes: state.notes.map(({ thumb, ...n }) => n),
     };
     localStorage.setItem(MIRROR_KEY, JSON.stringify(snap));
   } catch { /* cota cheia: o IndexedDB continua sendo a fonte principal */ }
@@ -89,7 +94,7 @@ let persistAskedThisSession = false;
 // Toda gravação de dados é registrada automaticamente. Gravações feitas em sequência imediata
 // (uma ação que mexe em vários itens + a conclusão automática que ela dispara) viram um passo só;
 // um novo gesto na agenda sempre começa um passo novo (newUndoStep).
-const UNDOABLE = new Set(['places', 'events', 'visits', 'commitments', 'items', 'history', 'photos']);
+const UNDOABLE = new Set(['places', 'events', 'visits', 'commitments', 'items', 'history', 'photos', 'regions', 'cats', 'tasks', 'notes']);
 const GROUP_MS = 400;
 const MAX_STEPS = 40;
 const undoStack = [];
@@ -114,9 +119,9 @@ async function captureBefore(ops) {
     const k = recKey(op.store, id);
     if (out.has(k)) continue;
     let before = null;
-    if (op.store === 'photos') {
-      const full = photoCache.has(id) ? photoCache.get(id) : (await db.get('photos', id))?.full;
-      before = full ? { id, full } : null;
+    if (op.store === 'photos') { // o registro inteiro (foto, miniatura, de qual local/nota) para o desfazer devolver igual
+      const rec = await db.get('photos', id);
+      before = rec || (photoCache.has(id) ? { id, full: photoCache.get(id) } : null);
     } else {
       before = state[op.store].find((x) => x.id === id) || null;
     }
@@ -242,8 +247,25 @@ export async function init() {
   // o Histórico guarda só locais e eventos (compromissos saíram na versão 10, horários avulsos na 11)
   const notHist = state.history.filter((h) => !inHistory(h.kind));
   if (notHist.length) await commit(notHist.map((h) => del('history', h.id)), { silent: true, record: false });
+  await migratePlaces();
   await runSweep();
   db.requestPersist().then((p) => { state.persisted = p; });
+}
+
+/**
+ * Versão 18 (só muda o que precisa, pode rodar de novo sem efeito):
+ * - o antigo "Endereço" vira "Observações" (nada se perde e continua entrando na busca);
+ * - a foto que o local já tinha vira a foto principal da galeria.
+ */
+async function migratePlaces() {
+  const ops = [];
+  for (const p of state.places) {
+    let next = null;
+    if (p.address && !p.notes) next = { ...p, notes: p.address, address: '' };
+    if (p.hasPhoto && !p.photoIds) next = { ...(next || p), photoIds: [p.id], mainPhotoId: p.id };
+    if (next) ops.push(put('places', next));
+  }
+  if (ops.length) await commit(ops, { silent: true, record: false });
 }
 
 let sweeping = false;
@@ -271,12 +293,63 @@ export async function runSweep() {
 
 // ---------- fotos ----------
 
-export async function getPhoto(placeId) {
-  if (photoCache.has(placeId)) return photoCache.get(placeId);
-  const rec = await db.get('photos', placeId);
+/** foto em tamanho cheio pelo id (a foto que um local já tinha antes da galeria tem o id do próprio local) */
+export async function getPhoto(id) {
+  if (!id) return null;
+  if (photoCache.has(id)) return photoCache.get(id);
+  const rec = await db.get('photos', id);
   const full = rec?.full || null;
-  if (full) photoCache.set(placeId, full);
+  if (full) photoCache.set(id, full);
   return full;
+}
+
+/** miniatura de uma foto (as antigas não têm: é gerada a partir da foto cheia) */
+export async function getPhotoThumb(id) {
+  const rec = id ? await db.get('photos', id) : null;
+  if (!rec) return null;
+  if (rec.thumb) return rec.thumb;
+  try { return await thumbFromDataURL(rec.full); } catch { return rec.full; }
+}
+
+/** ids das fotos de um local, na ordem da galeria */
+export const placePhotoIds = (p) => (p?.photoIds ? [...p.photoIds] : p?.hasPhoto ? [p.id] : []);
+export const mainPhotoId = (p) => (p?.hasPhoto ? p.mainPhotoId || placePhotoIds(p)[0] || p.id : null);
+
+/** junta fotos à galeria de um local (a primeira vira a principal se ainda não houver) */
+export async function addPlacePhotos(placeId, photos) {
+  const p = findPlace(placeId);
+  if (!p || !photos.length) return;
+  const now = Date.now();
+  const ids = placePhotoIds(p);
+  const ops = [];
+  for (const ph of photos) {
+    const id = uid();
+    ids.push(id);
+    ops.push(put('photos', { id, placeId, full: ph.full, thumb: ph.thumb, createdAt: now }));
+  }
+  const next = { ...p, photoIds: ids, updatedAt: now };
+  if (!p.hasPhoto) Object.assign(next, { hasPhoto: true, mainPhotoId: ids[ids.length - photos.length], thumb: photos[0].thumb });
+  ops.push(put('places', next));
+  await commit(ops);
+}
+
+/** escolhe a foto principal (a usada em todas as outras telas) */
+export async function setMainPhoto(placeId, photoId) {
+  const p = findPlace(placeId);
+  if (!p) return;
+  const thumb = await getPhotoThumb(photoId);
+  await commit([put('places', { ...p, hasPhoto: true, mainPhotoId: photoId, thumb, photoIds: placePhotoIds(p), updatedAt: Date.now() })]);
+}
+
+export async function deletePlacePhoto(placeId, photoId) {
+  const p = findPlace(placeId);
+  if (!p) return;
+  const ids = placePhotoIds(p).filter((x) => x !== photoId);
+  const wasMain = mainPhotoId(p) === photoId;
+  const nextMain = wasMain ? ids[0] || null : mainPhotoId(p);
+  const next = { ...p, photoIds: ids, mainPhotoId: nextMain, hasPhoto: !!nextMain, updatedAt: Date.now() };
+  if (wasMain) next.thumb = nextMain ? await getPhotoThumb(nextMain) : null;
+  await commit([del('photos', photoId), put('places', next)]);
 }
 
 // ---------- locais ----------
@@ -294,16 +367,190 @@ export async function savePlace(input, photo) {
     createdAt: prev?.createdAt || now, updatedAt: now,
   };
   const ops = [];
-  if (photo === null) {
-    place.thumb = null; place.hasPhoto = false;
-    ops.push(del('photos', place.id));
-  } else if (photo) {
-    place.thumb = photo.thumb; place.hasPhoto = true;
-    ops.push(put('photos', { id: place.id, full: photo.full }));
+  if (photo === null) { // tira a foto principal (a próxima da galeria, se houver, passa a ser a principal)
+    const main = mainPhotoId(prev || place);
+    const ids = placePhotoIds(prev || place).filter((x) => x !== main);
+    if (main) ops.push(del('photos', main));
+    place.photoIds = ids;
+    place.mainPhotoId = ids[0] || null;
+    place.hasPhoto = !!ids[0];
+    place.thumb = ids[0] ? await getPhotoThumb(ids[0]) : null;
+  } else if (photo) { // foto nova: entra na galeria como a principal
+    const pid = uid();
+    ops.push(put('photos', { id: pid, placeId: place.id, full: photo.full, thumb: photo.thumb, createdAt: now }));
+    place.photoIds = [pid, ...placePhotoIds(prev || {})];
+    place.mainPhotoId = pid;
+    place.thumb = photo.thumb;
+    place.hasPhoto = true;
   }
   ops.push(put('places', place));
   await commit(ops);
   return place;
+}
+
+// ---------- notas de visita (dentro do local) ----------
+
+export async function addPlaceNote(placeId, text) {
+  const p = findPlace(placeId);
+  const t = String(text || '').trim();
+  if (!p || !t) return null;
+  const now = Date.now();
+  const note = { id: uid(), text: t, createdAt: now, updatedAt: now };
+  await commit([put('places', { ...p, visitNotes: [note, ...(p.visitNotes || [])], updatedAt: now })]);
+  return note;
+}
+
+export async function updatePlaceNote(placeId, noteId, text) {
+  const p = findPlace(placeId);
+  const t = String(text || '').trim();
+  if (!p || !t) return;
+  const now = Date.now();
+  await commit([put('places', { ...p, visitNotes: (p.visitNotes || []).map((n) => (n.id === noteId ? { ...n, text: t, updatedAt: now } : n)), updatedAt: now })]);
+}
+
+export async function deletePlaceNote(placeId, noteId) {
+  const p = findPlace(placeId);
+  if (!p) return;
+  await commit([put('places', { ...p, visitNotes: (p.visitNotes || []).filter((n) => n.id !== noteId), updatedAt: Date.now() })]);
+}
+
+// ---------- regiões e sub-regiões ----------
+
+/** input: { id?, name, kind: 'region' | 'sub', regionIds? (sub: ao menos uma) } */
+export async function saveRegion(input) {
+  const now = Date.now();
+  const prev = input.id ? state.regions.find((r) => r.id === input.id) : null;
+  const r = { ...prev, ...input, name: String(input.name ?? prev?.name ?? '').trim(), id: prev?.id || input.id || uid(), createdAt: prev?.createdAt || now, updatedAt: now };
+  if (r.kind === 'sub') r.regionIds = [...new Set(r.regionIds || [])];
+  else delete r.regionIds;
+  await commit([put('regions', r)]);
+  return r;
+}
+
+/**
+ * Exclui uma região ou sub-região: some do cadastro de todos os locais que a usavam (o resto do local
+ * fica igual). Excluindo uma região, ela também sai das sub-regiões ligadas a ela.
+ */
+export async function deleteRegion(id) {
+  const r = state.regions.find((x) => x.id === id);
+  if (!r) return;
+  const now = Date.now();
+  const field = r.kind === 'sub' ? 'subRegionId' : 'regionId';
+  const ops = [del('regions', id)];
+  for (const p of state.places) if (p[field] === id) ops.push(put('places', { ...p, [field]: null, updatedAt: now }));
+  if (r.kind === 'region') {
+    for (const s of state.regions) {
+      if (s.kind === 'sub' && (s.regionIds || []).includes(id)) ops.push(put('regions', { ...s, regionIds: s.regionIds.filter((x) => x !== id), updatedAt: now }));
+    }
+  }
+  await commit(ops);
+}
+
+// ---------- categorias (To do e Notas) ----------
+
+/** input: { id?, scope: 'task' | 'note', name, order? } */
+export async function saveCat(input) {
+  const now = Date.now();
+  const prev = input.id ? state.cats.find((c) => c.id === input.id) : null;
+  const scope = input.scope || prev?.scope;
+  const order = input.order ?? prev?.order ?? Math.max(-1, ...state.cats.filter((c) => c.scope === scope).map((c) => c.order ?? 0)) + 1;
+  const c = { ...prev, ...input, scope, order, name: String(input.name ?? prev?.name ?? '').trim(), id: prev?.id || input.id || uid(), createdAt: prev?.createdAt || now, updatedAt: now };
+  await commit([put('cats', c)]);
+  return c;
+}
+
+/** ids na nova ordem (um passo só no desfazer) */
+export async function reorderCats(ids) {
+  const now = Date.now();
+  const ops = [];
+  ids.forEach((id, i) => {
+    const c = state.cats.find((x) => x.id === id);
+    if (c && c.order !== i) ops.push(put('cats', { ...c, order: i, updatedAt: now }));
+  });
+  if (ops.length) await commit(ops);
+}
+
+/** recolher/abrir uma categoria na tela (só aparência: não entra no desfazer) */
+export async function setCatCollapsed(id, collapsed) {
+  const c = state.cats.find((x) => x.id === id);
+  if (!c || !!c.collapsed === !!collapsed) return;
+  await commit([put('cats', { ...c, collapsed: !!collapsed })], { record: false });
+}
+
+/**
+ * Exclui uma categoria. To do: as tarefas dela também saem. Notas: as notas ficam, "sem categoria".
+ */
+export async function deleteCat(id) {
+  const c = state.cats.find((x) => x.id === id);
+  if (!c) return;
+  const now = Date.now();
+  const ops = [del('cats', id)];
+  if (c.scope === 'task') for (const t of state.tasks) if (t.catId === id) ops.push(del('tasks', t.id));
+  if (c.scope === 'note') for (const n of state.notes) if (n.catId === id) ops.push(put('notes', { ...n, catId: null, updatedAt: n.updatedAt || now }));
+  await commit(ops);
+}
+
+// ---------- To do ----------
+
+/** input: { id?, catId, title, notes?, due? ('AAAA-MM-DD' ou null), favorite? } */
+export async function saveTask(input) {
+  const now = Date.now();
+  const prev = input.id ? state.tasks.find((t) => t.id === input.id) : null;
+  const t = {
+    done: false, doneAt: null, favorite: false, notes: '', due: null,
+    ...prev, ...input,
+    title: String(input.title ?? prev?.title ?? '').trim(),
+    id: prev?.id || input.id || uid(), createdAt: prev?.createdAt || now, updatedAt: now,
+  };
+  await commit([put('tasks', t)]);
+  return t;
+}
+
+export async function setTaskDone(id, done) {
+  const t = state.tasks.find((x) => x.id === id);
+  if (!t) return;
+  const now = Date.now();
+  await commit([put('tasks', { ...t, done: !!done, doneAt: done ? now : null, updatedAt: now })]);
+}
+
+export async function deleteTask(id) { await commit([del('tasks', id)]); }
+
+// ---------- Notas ----------
+
+/**
+ * input: { id?, catId, title, body }. addPhotos: [{full, thumb}] novas fotos; removePhotoIds: fotos tiradas.
+ * Guarda quando a nota foi criada e a última vez que foi editada.
+ */
+export async function saveNote(input, { addPhotos = [], removePhotoIds = [] } = {}) {
+  const now = Date.now();
+  const prev = input.id ? state.notes.find((n) => n.id === input.id) : null;
+  const n = { title: '', body: '', catId: null, photoIds: [], ...prev, ...input, id: prev?.id || input.id || uid(), createdAt: prev?.createdAt || now };
+  const ops = [];
+  const ids = (n.photoIds || []).filter((x) => !removePhotoIds.includes(x));
+  for (const pid of removePhotoIds) ops.push(del('photos', pid));
+  const newThumbs = new Map();
+  for (const ph of addPhotos) {
+    const id = uid();
+    ids.push(id);
+    newThumbs.set(id, ph.thumb);
+    ops.push(put('photos', { id, noteId: n.id, full: ph.full, thumb: ph.thumb, createdAt: now }));
+  }
+  n.photoIds = ids;
+  // miniatura da nota (a da primeira foto), para a lista não precisar abrir o banco de fotos
+  if (!ids.length) n.thumb = null;
+  else if (!n.thumb || ids[0] !== (prev?.photoIds || [])[0]) n.thumb = newThumbs.get(ids[0]) || await getPhotoThumb(ids[0]);
+  // "editada" = mudou o texto ou as fotos (só trocar de categoria não conta)
+  const changed = !prev || prev.title !== n.title || prev.body !== n.body || addPhotos.length || removePhotoIds.length;
+  n.updatedAt = changed ? now : prev.updatedAt;
+  ops.push(put('notes', n));
+  await commit(ops);
+  return n;
+}
+
+export async function deleteNote(id) {
+  const n = state.notes.find((x) => x.id === id);
+  if (!n) return;
+  await commit([...(n.photoIds || []).map((pid) => del('photos', pid)), del('notes', id)]);
 }
 
 export function placeDependents(id) {
@@ -318,7 +565,7 @@ export async function deletePlace(id) {
   await commit([
     ...events.map((e) => del('events', e.id)),
     ...visits.map((v) => del('visits', v.id)),
-    del('photos', id),
+    ...[...new Set([id, ...placePhotoIds(findPlace(id))])].map((pid) => del('photos', pid)),
     del('places', id),
   ]);
 }
@@ -331,7 +578,7 @@ export async function setPlaceVisited(id, visited) {
     await commit([
       put('places', { ...p, visited: true, visitedAt: now, visitedVia: 'manual', updatedAt: now }),
       put('history', {
-        id: `h:place:${id}`, kind: 'place', refId: id, placeId: id, title: p.name, subtitle: p.address || '',
+        id: `h:place:${id}`, kind: 'place', refId: id, placeId: id, title: p.name, subtitle: placeArea(state, p) || '',
         category: p.category || null, start: null, end: null, at: now, source: 'manual',
       }),
     ]);
@@ -345,7 +592,7 @@ export async function setPlaceVisited(id, visited) {
 
 // ---------- favoritos ----------
 
-const STORE_OF = { place: 'places', event: 'events' }; // compromissos não têm favorito
+const STORE_OF = { place: 'places', event: 'events', task: 'tasks' }; // compromissos não têm favorito
 
 async function toggleFlag(kind, id, field) {
   const store = STORE_OF[kind];
@@ -371,7 +618,7 @@ export async function setPlaceVisitedDate(id, ts) {
   const h = state.history.find((x) => x.id === hid);
   if (h || via === 'manual') {
     ops.push(put('history', {
-      ...(h || { id: hid, kind: 'place', refId: id, placeId: id, title: p.name, subtitle: p.address || '', category: p.category || null, start: null, end: null }),
+      ...(h || { id: hid, kind: 'place', refId: id, placeId: id, title: p.name, subtitle: placeArea(state, p) || '', category: p.category || null, start: null, end: null }),
       at: ts, source: 'manual', dateOnly: true,
     }));
   }
@@ -710,6 +957,7 @@ export async function exportData() {
     app: 'agentonator', format: 1, exportedAt: new Date().toISOString(),
     places: state.places, events: state.events, visits: state.visits,
     commitments: state.commitments, history: state.history, items: state.items,
+    regions: state.regions, cats: state.cats, tasks: state.tasks, notes: state.notes,
     settings: state.settings, lastSweep: state.lastSweep, photos,
   };
 }
@@ -733,6 +981,7 @@ export async function importData(data) {
   const fresh = await db.loadAll();
   for (const c of COLLECTIONS) state[c] = fresh[c] || [];
   for (const m of fresh.meta || []) applyOp(put('meta', m));
+  await migratePlaces(); // backups antigos: endereço → observações, foto → galeria
   writeMirror();
   emit();
   await runSweep();
@@ -764,7 +1013,7 @@ async function applyPlaceMerges(groups) {
     const wanted = new Set([...(m.names || []), m.keep].map(norm));
     const targets = state.places.filter((p) => wanted.has(norm(p.name)));
     if (!targets.length) continue;
-    const score = (p) => (p.hasPhoto ? 8 : 0) + (p.address ? 4 : 0) + (norm(p.name) === norm(m.keep) ? 2 : 0)
+    const score = (p) => (p.hasPhoto ? 8 : 0) + (p.address || p.notes || p.regionId ? 4 : 0) + (norm(p.name) === norm(m.keep) ? 2 : 0)
       + state.events.filter((e) => e.placeId === p.id).length * 0.01;
     targets.sort((a, b) => score(b) - score(a));
     const [keep, ...others] = targets;
@@ -774,19 +1023,19 @@ async function applyPlaceMerges(groups) {
     const survivor = {
       ...keep, name: m.keep,
       address: pick('address') || '', category: pick('category'),
+      notes: [...new Set(targets.map((p) => (p.notes || '').trim()).filter(Boolean))].join('\n'),
+      regionId: pick('regionId'), subRegionId: pick('subRegionId'),
+      visitNotes: targets.flatMap((p) => p.visitNotes || []).sort((a, b) => b.createdAt - a.createdAt),
+      photoIds: [...new Set(targets.flatMap((p) => placePhotoIds(p)))],
       favorite: targets.some((p) => p.favorite), isDate: targets.some((p) => p.isDate),
       visited: targets.some((p) => p.visited), visitedAt,
       visitedVia: keep.visitedVia || others.map((o) => o.visitedVia).find(Boolean) || null,
       updatedAt: now,
     };
     const ops = [];
-    if (!keep.hasPhoto) {
-      const withPhoto = others.find((o) => o.hasPhoto);
-      if (withPhoto) {
-        const full = await getPhoto(withPhoto.id);
-        if (full) { ops.push(put('photos', { id: keep.id, full })); survivor.hasPhoto = true; survivor.thumb = withPhoto.thumb; }
-      }
-    }
+    // as fotos de todos vão para a galeria do que fica (a principal é a dele, ou a do primeiro que tiver)
+    const withPhoto = keep.hasPhoto ? keep : others.find((o) => o.hasPhoto);
+    if (withPhoto) Object.assign(survivor, { hasPhoto: true, thumb: withPhoto.thumb, mainPhotoId: mainPhotoId(withPhoto) });
     ops.push(put('places', survivor));
     const ids = new Set(others.map((o) => o.id));
     for (const e of state.events) if (ids.has(e.placeId)) ops.push(put('events', { ...e, placeId: keep.id, updatedAt: now }));
@@ -804,7 +1053,7 @@ async function applyPlaceMerges(groups) {
       }
     }
     if (keepHist) ops.push(put('history', { ...keepHist, title: survivor.name }));
-    for (const o of others) { ops.push(del('places', o.id)); ops.push(del('photos', o.id)); }
+    for (const o of others) ops.push(del('places', o.id)); // as fotos deles continuam (agora na galeria do que fica)
     await commit(ops);
     if (others.length) merged++;
   }
@@ -837,14 +1086,14 @@ export async function mergeImport(data) {
     const existing = placeByName.get(key);
     if (existing) { resolved.set(key, existing); summary.placesSkipped++; continue; }
     const p = {
-      id: uid(), name, address: String(ip.address || '').trim(), category: CATS.includes(ip.category) ? ip.category : null,
+      id: uid(), name, address: '', notes: String(ip.notes || ip.address || '').trim(), category: CATS.includes(ip.category) ? ip.category : null,
       favorite: !!ip.favorite, isDate: !!ip.isDate, visited: !!ip.visited, visitedAt: null, visitedVia: ip.visited ? 'import' : null,
       thumb: null, hasPhoto: false, createdAt: now, updatedAt: now,
     };
     ops.push({ type: 'put', store: 'places', value: p });
     if (p.visited) {
       ops.push({ type: 'put', store: 'history', value: {
-        id: `h:place:${p.id}`, kind: 'place', refId: p.id, placeId: p.id, title: p.name, subtitle: p.address,
+        id: `h:place:${p.id}`, kind: 'place', refId: p.id, placeId: p.id, title: p.name, subtitle: '',
         category: p.category, start: null, end: null, at: now, source: 'import',
       } });
     }

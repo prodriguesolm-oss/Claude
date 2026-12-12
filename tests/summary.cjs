@@ -65,7 +65,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   // ---------- 1) barra de abas ----------
   console.log('Barra de abas');
   const tabs = await page.locator('.tab span').allInnerTexts();
-  assert(J(tabs) === J(['Agenda', 'Afazeres', 'Explorar', 'Compromissos', 'Favoritos', 'Histórico', 'Resumo']), `7 abas, Resumo no fim (${tabs.join(' | ')})`);
+  assert(J(tabs) === J(['Agenda', 'Explorar', 'Compromissos', 'Favoritos', 'Histórico', 'Resumo', 'To do', 'Notas']), `8 abas: Resumo, To do e Notas no fim (${tabs.join(' | ')})`);
   const barH = await page.locator('.tabbar').evaluate((el) => Math.round(el.getBoundingClientRect().height));
   assert(barH <= 52, `barra mais baixa (${barH}px aqui; no iPhone a margem de baixo também diminuiu 12px)`);
   // num celular mais estreito as abas não cabem: a barra desliza e mostra que tem mais
@@ -176,9 +176,10 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await page.locator('[data-ref=jump]').fill(k1); await wait(500);
   assert(await view('agenda').locator('.tl-b', { hasText: 'Trilha Pedra Bonita' }).locator('img.tl-ph').count() === 1, 'bloco da visita mostra a foto do local');
   assert(await view('agenda').locator('.tl-b', { hasText: 'Trabalho' }).locator('img.tl-ph').count() === 0, 'compromisso não tem foto');
-  await tab('todos');
-  assert(await view('todos').locator('.occ-row', { hasText: 'Theatro Municipal' }).first().locator('img.occ-ph').count() === 1, 'Afazeres mostra a foto do local');
-  assert(await view('todos').locator('.occ-row', { hasText: 'Museu do Amanhã' }).locator('img.occ-ph').count() === 0, 'local sem foto: sem miniatura');
+  await page.click('.ag-head [data-mode=todos]'); await wait(450); // Afazeres agora fica dentro da Agenda
+  const todosV = view('agenda').locator('.ag-todos');
+  assert(await todosV.locator('.occ-row', { hasText: 'Theatro Municipal' }).first().locator('img.occ-ph').count() === 1, 'Afazeres mostra a foto do local');
+  assert(await todosV.locator('.occ-row', { hasText: 'Museu do Amanhã' }).locator('img.occ-ph').count() === 0, 'local sem foto: sem miniatura');
 
   console.log('\nCapturas em:', SHOTS);
   console.log('ERROS DE CONSOLE:', errors.length ? errors.join('\n') : 'nenhum');

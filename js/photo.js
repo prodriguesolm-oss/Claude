@@ -42,3 +42,15 @@ export async function processPhoto(file) {
   const img = await loadImage(file);
   return { full: scaled(img, 1280, 0.82), thumb: square(img, 192, 0.74) };
 }
+
+/** miniatura quadrada a partir de uma foto já gravada (as fotos antigas não guardavam a miniatura) */
+export function thumbFromDataURL(src) {
+  return new Promise((resolve, reject) => {
+    if (!src) { resolve(null); return; }
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => resolve(square(img, 192, 0.74));
+    img.onerror = () => reject(new Error('Não foi possível ler esta imagem.'));
+    img.src = src;
+  });
+}

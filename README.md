@@ -42,13 +42,14 @@ borda mostra que tem mais).
 
 | Aba | Para quê |
 |---|---|
-| **Agenda** | A principal. Junta horários avulsos, eventos, visitas a locais e compromissos numa linha do tempo do dia (com a noite anterior e a madrugada seguinte) ou numa lista das próximas 3 semanas. |
-| **Afazeres** | O que está marcado na agenda, dia a dia, numa lista fácil de ler. Abre em **Hoje**; rolando para baixo, o que vem; para cima, o que já passou. Entram sempre as visitas a locais e os eventos com data; compromissos e horários avulsos só se tiverem **Incluir em Afazeres** ligado no cadastro (ex.: terapia sim, dormir e trabalho não). Filtros (pendentes, feitos, tipo) e ordem. |
-| **Explorar** | **Locais** e **Eventos** na mesma aba, com o alternador "Locais 77 · Eventos 12" no topo (abre em Locais). Em cada lado: busca, vários filtros ao mesmo tempo, ordenação e ★ favorito, ♥ Date e ✓ visitado/feito em coluna à direita de cada linha. Por padrão a lista vem separada em **Não visitados** e **Visitados**. |
+| **Agenda** | A principal. Junta horários avulsos, eventos, visitas a locais e compromissos numa linha do tempo do dia (com a noite anterior e a madrugada seguinte). O alternador **Dia \| Afazeres** troca a linha do tempo pela lista de **Afazeres**: tudo o que está na agenda, dia a dia, aberta em **Hoje** (para baixo, o que vem; para cima, o que já passou). Em Afazeres entra tudo — visitas, eventos, compromissos e horários avulsos —, menos o que tiver **Não incluir em Afazeres** ligado no cadastro (ex.: dormir, trabalho). |
+| **Explorar** | **Locais** e **Eventos** na mesma aba, com o alternador "Locais 77 · Eventos 12" no topo (abre em Locais). Em cada lado: busca (nome, região, sub-região e observações), vários filtros ao mesmo tempo, ordenação e ★ favorito, ♥ Date e ✓ visitado/feito em coluna à direita de cada linha. Por padrão a lista vem separada em **Não visitados** e **Visitados**. Tocar num local abre a ficha dele (veja [Locais](#locais)). |
 | **Compromissos** | Lista da sua rotina, agrupada por frequência: **diário**, **semanal**, **mensal** ou **único**. |
 | **Favoritos** | Locais e eventos marcados com ★, com filtro por tipo, e o filtro **♥ Date** com todos os locais e eventos marcados como Date. |
 | **Histórico** | Locais visitados e eventos feitos, com a foto do local; o botão **ⓘ** de cada linha mostra quando e como foi marcado (por você, automático ou importado). Um mesmo local aparece uma vez só por dia. Filtros (tipo, ★, ♥, categoria) e ordenação. Compromissos e horários avulsos não entram. |
 | **Resumo** | Painel de horas: quanto tempo foi para cada tipo de programa (aventura, cultura, bares e restaurantes, outros) e para os compromissos com **Incluir no resumo** (ex.: trabalho, dormir), nos últimos 7 dias, 30 dias ou num período escolhido — em **total**, **por dia** ou **por dia útil**. Tocar num número abre a lista do que foi contado (com foto e horário) e um gráfico por dia. |
+| **To do** | Tarefas em **categorias que você cria** (Livros, Cursos, Filmes…). Cada categoria é uma seção que abre e fecha tocando no nome, com um **+** para adicionar. Tarefa: título, **prazo** (opcional, com aviso de "vence hoje" / "atrasada"), observações (opcional), ★ favorita e ✓ feita. As feitas ficam guardadas em **Feitas** dentro de cada categoria (o histórico). Filtros (pendentes, feitas, favoritas, com prazo, atrasadas), busca e ordem; **⚙** muda a ordem das categorias, renomeia e exclui. |
+| **Notas** | **Diário e Notas**: notas em categorias que você cria (Filosofia, Trabalho, Vida pessoal…), com título, texto e **fotos**. Cada nota guarda **quando foi criada** e **quando foi editada** pela última vez. Ordem por categoria, **Diário** (mês a mês, pela data de criação), editadas recentemente ou A–Z; filtros por categoria e "com fotos". Fechar a nota deslizando grava o que foi escrito; **Cancelar** pergunta antes de descartar. |
 
 ### Agenda
 - **Foto do local**: visitas e eventos mostram uma miniatura da foto do local no canto do bloco (quando o local tem
@@ -103,6 +104,25 @@ borda mostra que tem mais).
   **adiantar tudo o que vem depois** naquele dia (o × some com ele). Tocar num horário vazio antes de um item
   também oferece adiantá-lo, e **Terminei agora** (na ficha de algo em andamento) encerra o item e mostra o mesmo botão.
 
+### Locais
+- **Cadastro**: nome, **Região**, **Sub-região** (opcional) e **Observações** (endereço, dicas… — entra na busca).
+  O antigo campo "Endereço" virou as Observações de cada local, sem perder nada.
+- **Região e Sub-região** são listas com busca: digitar filtra (ex.: "floresta" → *Floresta da Tijuca*), a setinha abre
+  a lista inteira e dá para **cadastrar uma nova** ali mesmo ("Cadastrar região “…”").
+  - Toda sub-região é ligada a **uma ou mais regiões** (escolhidas ao cadastrá-la).
+  - Sem região escolhida, a lista de sub-regiões mostra **todas** (com a região de cada uma); escolher uma preenche a
+    região sozinha — se ela tiver várias, a primeira em ordem alfabética.
+  - Com região escolhida, a lista mostra **só as sub-regiões dela**.
+- **Ajustes → Regiões e sub-regiões**: cadastrar, renomear, excluir e mudar as regiões de cada sub-região. Excluir só
+  tira a região (ou sub-região) dos locais que a usavam — o resto de cada local não muda.
+- **Ficha do local** (tocar num local): foto, região, observações, ★ ♥ ✓, Agendar e três abas:
+  - **Visitas**: todas as idas ao local — visitas e eventos da agenda já feitos, mais a marcação "Já fui". No topo:
+    número de visitas, horas no total, média por visita, primeira, última e a mais longa. Uma marcação "visitado"
+    no mesmo dia de uma visita da agenda não conta duas vezes; sozinha, conta como **1 hora**.
+  - **Fotos**: quantas fotos quiser; a **principal** (★) é a usada na Agenda, nas listas, no Histórico e no Resumo.
+    Tocar numa foto: ver, deslizar para as outras, **Definir como principal** ou excluir.
+  - **Notas**: notas de visita (o que pedir, com quem foi, dicas), cada uma com a data em que foi criada (e editada).
+
 ### Filtros e ordenação (Locais, Eventos, escolha de local, Histórico e Afazeres)
 - Os filtros ficam **numa linha só** e dá para **ligar vários ao mesmo tempo**; tocar de novo num filtro tira só
   ele, e **Limpar** (no começo da linha) tira todos. Como eles se combinam:
@@ -121,7 +141,9 @@ borda mostra que tem mais).
   - Eventos: **padrão = Não visitados, depois Visitados**; ou por data (próximos, sem data, passados — a separação
     antiga), nome, adicionados recentemente / há mais tempo, feitos recentemente, por categoria;
   - Histórico: mais recentes, mais antigos, nome (A–Z), por categoria;
-  - Afazeres: data do mais próximo ao mais distante, ou o contrário.
+  - Afazeres: data do mais próximo ao mais distante, ou o contrário;
+  - To do: prazo (o mais próximo primeiro), adicionadas recentemente, nome (A–Z);
+  - Notas: por categoria, Diário (mês a mês), editadas recentemente, título (A–Z).
 
 ### Resumo (painel de horas)
 - **Fonte**: a própria agenda. Conta o que aconteceu — visitas, eventos e compromissos feitos (ou em andamento, até
@@ -172,7 +194,8 @@ borda mostra que tem mais).
 - O app pede ao iOS armazenamento **persistente** (não apagar em caso de pouco espaço). Em Ajustes aparece
   "armazenamento protegido ✓" quando o iOS concede. Apps adicionados à Tela de Início não sofrem a limpeza
   automática de 7 dias do Safari.
-- Atualizações do app nunca apagam dados: o banco só ganha o que falta (testado da versão 1 para a 2).
+- Atualizações do app nunca apagam dados: o banco só ganha o que falta (testado da versão 1 para a 2 e da 17 para a 18).
+- O backup inclui tudo: locais (com todas as fotos), regiões, agenda, To do e Notas (com as fotos das notas).
 - **Importar lista**: Ajustes → **Importar lista** adiciona locais e eventos de um arquivo `.json` (formato
   `kind: "merge"`) sem apagar nada; itens com o mesmo nome dos que você já tem são ignorados. O arquivo também
   pode juntar locais repetidos (`mergePlaces: [{ keep, names }]`), levando eventos, visitas e histórico junto.
@@ -202,6 +225,7 @@ node tests/agenda-reorg.cjs      # Plano B, deslizar, perguntar ao sobrepor, adi
 node tests/lists-filters.cjs     # filtros múltiplos e ordenação (Locais, escolha de local, Histórico)
 node tests/explore-todos.cjs     # Explorar, Afazeres, Histórico (ⓘ), ✓ em eventos, editar compromisso, meia-noite
 node tests/summary.cjs           # Resumo, "Incluir no resumo" com o mesmo nome, fotos, barra de abas
+node tests/v18.cjs               # Dia | Afazeres, regiões, ficha do local (visitas, fotos, notas), To do, Notas
 ```
 
 Estrutura:
@@ -213,7 +237,11 @@ js/schedule.js                            lógica pura: recorrência, exceções
 js/store.js, js/db.js                     estado, ações e persistência (IndexedDB + cópia local)
 js/forms.js, js/sheets.js                 formulários, escolhas com filtros e fichas
 js/conflicts.js, js/reorg.js              perguntar ao sobrepor; Plano B, tirar da agenda, adiantar, terminar agora
-js/views/                                 abas (explore.js = Locais | Eventos; todos.js = Afazeres; summary.js = Resumo)
+js/views/                                 abas (explore.js = Locais | Eventos; todos.js = Afazeres, dentro da Agenda;
+                                          summary.js = Resumo; tasks.js = To do; notes.js = Diário e Notas)
+js/places.js, js/placeview.js             locais: regiões, histórico de visitas (lógica) e a ficha do local
+js/regions.js, js/cats.js                 campo de região/sub-região e tela Regiões; categorias do To do e das Notas
+js/tasks.js                               lógica do To do e das Notas: prazos e ordenação
 js/summary.js                             lógica do Resumo: horas por período, médias, dias úteis e feriados
 js/push.js                                inscrição e sincronização dos avisos com o servidor
 server/                                   servidor de notificações (Cloudflare Worker) — ver server/README.md

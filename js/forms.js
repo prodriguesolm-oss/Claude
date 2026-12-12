@@ -1,7 +1,7 @@
 // Formulários de cadastro/edição: local, evento, visita a local e compromisso.
 import {
   state, savePlace, saveEvent, saveVisit, saveCommitment, deleteEvent, deleteVisit, deleteCommitment,
-  applyMoves, getPhoto, deletePlace, placeDependents, saveItem, deleteItem, linkOption,
+  applyMoves, getPhoto, mainPhotoId, placePhotoIds, deletePlace, placeDependents, saveItem, deleteItem, linkOption,
 } from './store.js';
 import { openSheet, html, ic, raw, toast, shake, confirmDialog, alertDialog, setHTML } from './ui.js';
 import {
@@ -15,6 +15,8 @@ import { resolveConflicts, confirmSeries } from './conflicts.js';
 import { processPhoto } from './photo.js';
 import { uid, matchScore, byName } from './util.js';
 import { sameNameCommitments } from './summary.js';
+import { placeArea, placeSearchFields } from './places.js';
+import { comboHTML, bindRegionCombos } from './regions.js';
 import {
   MIN, DAY, roundUp, minutesOfDay, fmtMin, parseHM, atMinutes, dateKey, WD_CAP, fmtDayLong, fmtRange, fmtDateShort,
 } from './time.js';
@@ -137,12 +139,12 @@ export function openPlacePicker(selectedId, { title = 'Escolher local' } = {}) {
     sorts: PLACE_SORTS,
     sortKey: 'places',
     sortBy: placeComparator,
-    fields: (p) => [p.name, p.address],
+    fields: (p) => placeSearchFields(state, p),
     emptyText: 'Nenhum local cadastrado ainda. Cadastre o primeiro acima — ele já fica selecionado.',
     newLabel: 'Cadastrar novo local',
     onNew: async (q) => (await openPlaceForm({ prefill: { name: q } }))?.id,
     row: (p) => html`<button type="button" class="row pick-row" data-pick="${p.id}">${placeThumb(p, 'thumb sm')}
-      <div class="row-main"><div class="row-title">${p.name}</div>
+      <div class="row-main"><div class="row-title">${p.name}</div>${placeArea(state, p) ? html`<div class="row-sub">${placeArea(state, p)}</div>` : ''}
         <div class="row-meta">${catBadge(p.category)}${p.visited ? html`<span class="badge ok">${ic('check', 'i xs')} Visitado</span>` : ''}${p.favorite ? html`<span class="badge star-b">${ic('star', 'i xs', true)}</span>` : ''}${p.isDate ? html`<span class="badge heart-b">${ic('heart', 'i xs', true)}</span>` : ''}</div>
       </div>${p.id === selectedId ? ic('check', 'i accent') : ''}</button>`,
   });
@@ -203,7 +205,7 @@ function bindPlacePicker(root, onPicked) {
 
 export function openPlaceForm({ id = null, prefill = {} } = {}) {
   const prev = id ? state.places.find((p) => p.id === id) : null;
-  const p = prev || { name: prefill.name || '', address: '', category: null, favorite: false, hasPhoto: false };
+  const p = prev || { name: prefill.name || '', notes: '', regionId: null, subRegionId: null, category: null, favorite: false, hasPhoto: false };
   let photo; // undefined = mantém | null = remover | {full, thumb}
   const start = prefill.start || defaultStart();
 
@@ -219,13 +221,16 @@ export function openPlaceForm({ id = null, prefill = {} } = {}) {
       <div class="photo-pick">
         <button type="button" class="photo-preview" data-act="pick-photo" aria-label="Escolher foto">${previewHtml(p.thumb)}</button>
         <div class="photo-actions" data-ref="photoActions">
-          <button type="button" class="btn tinted sm" data-act="pick-photo">${ic('camera', 'i sm')} <span>${p.hasPhoto ? 'Trocar foto' : 'Adicionar foto'}</span></button>
+          <button type="button" class="btn tinted sm" data-act="pick-photo">${ic('camera', 'i sm')} <span>${p.hasPhoto ? 'Nova foto principal' : 'Adicionar foto'}</span></button>
           <button type="button" class="btn plain sm danger-text" data-act="remove-photo" ${p.hasPhoto ? '' : 'hidden'}>Remover</button>
         </div>
       </div>
+      ${placePhotoIds(p).length > 1 ? html`<div class="photo-hint">Esta é a foto principal. As outras ${placePhotoIds(p).length - 1} estão na ficha do local, aba Fotos.</div>` : ''}
       <div class="form-group">
         ${textCell('name', 'Nome', p.name, { placeholder: 'Ex.: Teatro Municipal', required: true })}
-        ${textCell('address', 'Endereço', p.address, { placeholder: 'Rua, número, bairro, cidade', multiline: true })}
+        ${comboHTML('region', p.regionId)}
+        ${comboHTML('sub', p.subRegionId)}
+        ${textCell('notes', 'Observações', p.notes || p.address || '', { placeholder: 'Endereço, dicas, como chegar… (entra na busca)', multiline: true })}
       </div>
       <div class="group-label">Classificação (opcional)</div>
       <div class="form-group pad">${segHTML('category', CAT_OPTIONS, p.category || '', 'wrap')}</div>
@@ -240,11 +245,15 @@ export function openPlaceForm({ id = null, prefill = {} } = {}) {
     </form>`,
     onRight: async (c) => {
       const f = c.body.querySelector('form');
+      combos.settle();
       const name = f.elements.name.value.trim();
       if (!name) { shake(f.elements.name.closest('.cell')); toast('Dê um nome ao local', { icon: 'alert' }); return false; }
       const data = {
         id: prev?.id, name,
-        address: f.elements.address.value.trim(),
+        regionId: f.elements.regionId.value || null,
+        subRegionId: f.elements.subRegionId.value || null,
+        notes: f.elements.notes.value.trim(),
+        ...(prev?.address ? { address: '' } : {}), // o endereço antigo já está nas observações
         category: f.elements.category.value || null,
         favorite: f.elements.favorite.checked,
         isDate: f.elements.isDate.checked,
@@ -271,8 +280,9 @@ export function openPlaceForm({ id = null, prefill = {} } = {}) {
   const preview = ctl.body.querySelector('.photo-preview');
   const actions = ctl.body.querySelector('[data-ref="photoActions"]');
   bindFormWidgets(ctl.body);
+  const combos = bindRegionCombos(ctl.body);
 
-  if (prev?.hasPhoto) getPhoto(prev.id).then((full) => { if (full && photo === undefined) setHTML(preview, previewHtml(full)); });
+  if (prev?.hasPhoto) getPhoto(mainPhotoId(prev)).then((full) => { if (full && photo === undefined) setHTML(preview, previewHtml(full)); });
 
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0];
@@ -281,7 +291,7 @@ export function openPlaceForm({ id = null, prefill = {} } = {}) {
     try {
       photo = await processPhoto(file);
       setHTML(preview, previewHtml(photo.full));
-      actions.querySelector('[data-act="pick-photo"] span').textContent = 'Trocar foto';
+      actions.querySelector('[data-act="pick-photo"] span').textContent = 'Nova foto principal';
       actions.querySelector('[data-act="remove-photo"]').hidden = false;
     } catch (err) {
       alertDialog({ title: 'Foto não carregada', message: err.message });
@@ -296,8 +306,11 @@ export function openPlaceForm({ id = null, prefill = {} } = {}) {
     if (act === 'pick-photo') fileInput.click();
     if (act === 'remove-photo') {
       photo = null;
+      // se o local tem outras fotos, a próxima da galeria passa a ser a principal (mostra ela)
+      const next = prev ? placePhotoIds(prev).filter((x) => x !== mainPhotoId(prev))[0] : null;
       setHTML(preview, previewHtml(null));
-      actions.querySelector('[data-act="pick-photo"] span').textContent = 'Adicionar foto';
+      if (next) getPhoto(next).then((full) => { if (full && photo === null) setHTML(preview, previewHtml(full)); });
+      actions.querySelector('[data-act="pick-photo"] span').textContent = next ? 'Nova foto principal' : 'Adicionar foto';
       actions.querySelector('[data-act="remove-photo"]').hidden = true;
     }
     if (act === 'delete' && prev) {
@@ -486,8 +499,8 @@ export function openCommitmentForm({ id = null, prefill = {} } = {}) {
     right: 'Salvar',
     body: html`<form class="form" novalidate autocomplete="off">
       <div class="form-group">${textCell('name', 'Nome', prev?.name || '', { placeholder: 'Ex.: Terapia, Trabalho, Academia', required: true })}</div>
-      <div class="form-group">${switchCell('todo', 'Incluir em Afazeres', !!prev?.todo, 'checklist')}</div>
-      <div class="group-foot">Aparece na aba Afazeres. Bom para terapia, consultas…; deixe desligado para rotina como dormir e trabalho.</div>
+      <div class="form-group">${switchCell('noTodo', 'Não incluir em Afazeres', !!prev?.noTodo, 'checklist')}</div>
+      <div class="group-foot">Afazeres mostra tudo o que está na agenda. Ligue para deixar de fora rotina como dormir e trabalho.</div>
       <div class="form-group">${switchCell('resumo', 'Incluir no resumo', resumoOn, 'chart')}</div>
       <div class="group-foot" data-ref="resumo-foot">${RESUMO_FOOT}</div>
       <div class="group-label">Frequência</div>
@@ -539,7 +552,7 @@ export function openCommitmentForm({ id = null, prefill = {} } = {}) {
         });
         if (!ok) return false;
       }
-      const data = { id: prev?.id, name, kind: k, remind: readRemind(f), todo: !!f.elements.todo?.checked, resumo: wantResumo };
+      const data = { id: prev?.id, name, kind: k, remind: readRemind(f), noTodo: !!f.elements.noTodo?.checked, resumo: wantResumo };
       if (k !== 'once') {
         const readSlots = [...c.body.querySelectorAll('.slot')].map((el) => {
           const slot = { id: el.dataset.slot, startMin: parseHM(el.querySelector('[data-f=start]').value), endMin: parseHM(el.querySelector('[data-f=end]').value) };
@@ -643,7 +656,7 @@ export function openItemForm({ id = null, prefill = {} } = {}) {
       <div class="group-label">Quando</div>
       <div class="form-group">${dateTimeCells('i', start)}${durationCell('duration', dur, 'i')}</div>
       <div class="group-foot">Só um título e um horário na agenda — sem precisar cadastrar local, evento ou compromisso.</div>
-      <div class="form-group" style="margin-top:14px">${switchCell('todo', 'Incluir em Afazeres', !!prev?.todo, 'checklist')}</div>
+      <div class="form-group" style="margin-top:14px">${switchCell('noTodo', 'Não incluir em Afazeres', !!prev?.noTodo, 'checklist')}</div>
       ${remindGroup(prev?.remind)}
       ${prev ? deleteButton('Excluir horário') : ''}
     </form>`,
@@ -659,7 +672,7 @@ export function openItemForm({ id = null, prefill = {} } = {}) {
         res = await resolveConflicts({ key: prev ? `item:${prev.id}` : 'new', start: s, end, title });
         if (!res) return false;
       }
-      const saved = await saveItem({ id: prev?.id, title, note: f.elements.note.value.trim(), start: res.start, end: res.end, remind: readRemind(f), todo: !!f.elements.todo?.checked });
+      const saved = await saveItem({ id: prev?.id, title, note: f.elements.note.value.trim(), start: res.start, end: res.end, remind: readRemind(f), noTodo: !!f.elements.noTodo?.checked });
       await applyMoves(res.moves);
       if (await afterSave(prefill, `item:${saved.id}`)) return saved;
       return saved;

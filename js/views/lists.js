@@ -11,6 +11,7 @@ import { KIND_ICON } from '../icons.js';
 import { matchScore, byName, collator } from '../util.js';
 import { PLACE_FACETS, PLACE_SORTS, placeComparator, CAT_OPTIONS, catSection, catRank, EVENT_FACETS, EVENT_SORTS, eventComparator, evVisited, evCat } from '../facets.js';
 import { dayLabel, fmtDateShort, fmtHM, fmtRange, startOfDay, dateKey, atMinutes } from '../time.js';
+import { placeSearchFields } from '../places.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const noResults = (q) => html`<div class="note center">Nada encontrado${q ? html` para “<b>${q}</b>”` : ' com este filtro'}.</div>`;
@@ -33,7 +34,7 @@ const CAT_TITLE = Object.fromEntries([...CAT_OPTIONS, [null, 'Sem classificaçã
 export const createPlacesView = (opts = {}) => createListView(Object.assign({
   id: 'places',
   title: 'Locais',
-  placeholder: 'Buscar locais pelo nome',
+  placeholder: 'Buscar por nome ou região',
   addLabel: 'Adicionar local',
   onAdd: () => openPlaceForm(),
   facets: PLACE_FACETS,
@@ -42,9 +43,9 @@ export const createPlacesView = (opts = {}) => createListView(Object.assign({
   subtitle: (c) => (c && c.filtered && c.shown != null ? `${c.shown} de ${state.places.length}` : plural(state.places.length, 'local', 'locais')),
   renderList: (c) => {
     if (!state.places.length) {
-      return emptyState({ icon: 'pin', title: 'Nenhum local ainda', text: 'Cadastre lugares que você quer conhecer — com nome, endereço e foto para referência.', actionLabel: 'Adicionar local' });
+      return emptyState({ icon: 'pin', title: 'Nenhum local ainda', text: 'Cadastre lugares que você quer conhecer — com nome, região e fotos para referência.', actionLabel: 'Adicionar local' });
     }
-    const list = filterAndRank(state.places.filter(c.pass), c.q, (p) => [p.name, p.address], placeComparator(c.sort));
+    const list = filterAndRank(state.places.filter(c.pass), c.q, (p) => placeSearchFields(state, p), placeComparator(c.sort));
     c.shown = list.length;
     if (!list.length) return noResults(c.q);
     const up = upcomingByPlace();
@@ -177,7 +178,7 @@ export const createFavoritesView = () => createListView({
   renderList: ({ q, filter }) => {
     const now = Date.now();
     if (filter === 'date') {
-      const dp = filterAndRank(state.places.filter((p) => p.isDate), q, (p) => [p.name, p.address], byName);
+      const dp = filterAndRank(state.places.filter((p) => p.isDate), q, (p) => placeSearchFields(state, p), byName);
       const de = filterAndRank(state.events.filter((e) => e.isDate), q, (e) => [e.name, placeName(e.placeId)], (a, b) => (a.start ?? Infinity) - (b.start ?? Infinity));
       if (!dp.length && !de.length) {
         if (state.places.some((p) => p.isDate) || state.events.some((e) => e.isDate)) return noResults(q);
@@ -189,7 +190,7 @@ export const createFavoritesView = () => createListView({
         ${de.length ? section('Eventos para date', de.map((e) => eventRow(e, now)), de.length) : ''}`;
     }
     const places = filter === 'all' || filter === 'place'
-      ? filterAndRank(state.places.filter((p) => p.favorite), q, (p) => [p.name, p.address], byName) : [];
+      ? filterAndRank(state.places.filter((p) => p.favorite), q, (p) => placeSearchFields(state, p), byName) : [];
     const events = filter === 'all' || filter === 'event'
       ? filterAndRank(state.events.filter((e) => e.favorite), q, (e) => [e.name, placeName(e.placeId)], (a, b) => (a.start ?? Infinity) - (b.start ?? Infinity)) : [];
     if (!places.length && !events.length) {

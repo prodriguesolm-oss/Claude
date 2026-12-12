@@ -1,6 +1,6 @@
 // Service worker: deixa o app funcionando offline e abrindo instantaneamente.
 // Estratégia: responde do cache e atualiza em segundo plano (stale-while-revalidate).
-const VERSION = 'agentonator-v17';
+const VERSION = 'agentonator-v18';
 const ASSETS = [
   './',
   'index.html',
@@ -31,6 +31,13 @@ const ASSETS = [
   'js/views/agenda.js',
   'js/views/lists.js',
   'js/views/listview.js',
+  'js/views/tasks.js',
+  'js/views/notes.js',
+  'js/places.js',
+  'js/placeview.js',
+  'js/regions.js',
+  'js/tasks.js',
+  'js/cats.js',
   'icons/apple-touch-icon.png',
   'icons/icon-192.png',
   'icons/icon-512.png',

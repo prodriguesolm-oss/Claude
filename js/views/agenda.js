@@ -1,5 +1,6 @@
-// Aba Agenda: junta eventos, visitas a locais e compromissos numa linha do tempo do dia
-// (ou lista das próximas semanas). Gestos nos blocos:
+// Aba Agenda: junta eventos, visitas a locais e compromissos numa linha do tempo do dia.
+// O alternador "Dia | Afazeres" troca a linha do tempo pela lista de Afazeres (tudo o que está na agenda,
+// dia a dia — ver todos.js). Gestos nos blocos:
 //  - toque: abre a ficha · toque triplo: cria um Plano B (outra opção para o mesmo horário)
 //  - segurar e arrastar: move · borda de baixo (ou bolinhas do bloco selecionado): muda início/fim
 //  - deslizar para a esquerda: tira da agenda (e, se já tinha acontecido, pergunta o que você fez)
@@ -7,15 +8,15 @@
 import { state, updateSettings, undo, redo, canUndo, canRedo, onUndoChange, newUndoStep } from '../store.js';
 import { html, ic, setHTML, $, toast } from '../ui.js';
 import { fab } from '../widgets.js';
-import { occRow } from '../rows.js';
 import { openOccurrenceSheet, openAddChooser, openSettings, doExport } from '../sheets.js';
 import { moveWithConflicts } from '../conflicts.js';
 import { expand, occByKey, layoutColumns, colorOf, FREQ_LABEL } from '../schedule.js';
 import { offerPlanB, swipeRemove, findGap, openGapSheet, getGapHint, setGapHint, onGapHint, offerGapAfter } from '../reorg.js';
 import { haptic, isIOS, isStandalone } from '../util.js';
+import { createTodosView } from './todos.js';
 import {
   MIN, startOfDay, addDays, startOfWeek, dateKey, parseDateKey, atMinutes, fmtDayLong, fmtRange, fmtHM, fmtDur,
-  dayLabel, fmtDateShort, MONTHS, MONTHS_SHORT, WD_LETTER, WD_LONG, cap, roundUp, minutesOfDay, pad,
+  dayLabel, MONTHS, MONTHS_SHORT, WD_LETTER, WD_LONG, cap, roundUp, minutesOfDay, pad,
 } from '../time.js';
 
 const PX = 1; // pixels por minuto (60px por hora)
@@ -26,10 +27,13 @@ const EXT_A = 6 * 60; // minutos depois de 24:00
 const SNAP = 15; // minutos
 const TAP_WAIT = 300; // ms para distinguir toque simples de toque triplo
 
+/** o alternador Dia | Afazeres (aparece no cabeçalho do dia e no da lista de Afazeres) */
+const modeSeg = (mode, ref = '') => html`<div class="seg mini ag-mode" ${ref ? html`data-ref="${ref}"` : ''} role="tablist">${[['day', 'Dia'], ['todos', 'Afazeres']].map(([m, label]) => html`<button type="button" data-mode="${m}" class="${m === mode ? 'on' : ''}" role="tab" aria-selected="${m === mode ? 'true' : 'false'}">${label}</button>`)}</div>`;
+
 export function createAgendaView() {
   let root;
   let selected = startOfDay(Date.now());
-  let mode = 'day';
+  let mode = 'day'; // 'day' (linha do tempo) | 'todos' (lista de Afazeres)
   let scrollPending = true;
   let suppressClick = false;
   let press = null;
@@ -38,6 +42,11 @@ export function createAgendaView() {
   let tap = null; // contagem de toques no mesmo bloco (toque triplo = Plano B)
 
   const els = {};
+
+  // Afazeres: a mesma lista da antiga aba, agora dentro da Agenda (a linha de cima ganha o alternador)
+  const todos = createTodosView({
+    titleRow: (c, { sortBtn }) => html`<div class="vh-row ag-todos-row"><h1>Afazeres</h1><div class="vh-right">${sortBtn}${modeSeg('todos')}</div></div>`,
+  });
 
   function mount(el) {
     root = el;
@@ -58,17 +67,19 @@ export function createAgendaView() {
         </div>
         <div class="ag-sub">
           <div class="ag-daytitle" data-ref="daytitle"></div>
-          <div class="seg mini" data-ref="mode"><button type="button" data-mode="day" class="on">Dia</button><button type="button" data-mode="list">Lista</button></div>
+          ${modeSeg('day', 'mode')}
         </div>
       </header>
       <div class="ag-hint" data-ref="hint"></div>
       <div class="ag-body" data-ref="body"></div>
+      <div class="ag-todos" data-ref="todos" hidden></div>
       <div class="ag-undo" data-ref="undo">
         <button type="button" data-act="undo" aria-label="Desfazer">${ic('undo', 'i')}</button>
         <button type="button" data-act="redo" aria-label="Refazer">${ic('redo', 'i')}</button>
       </div>
       ${fab('Adicionar à agenda')}`);
-    for (const k of ['head', 'month', 'jump', 'week', 'daytitle', 'mode', 'hint', 'body', 'undo']) els[k] = $(root, k);
+    for (const k of ['head', 'month', 'jump', 'week', 'daytitle', 'mode', 'hint', 'body', 'todos', 'undo']) els[k] = $(root, k);
+    todos.mount(els.todos);
 
     root.addEventListener('click', onClick);
     els.jump.addEventListener('change', () => { if (els.jump.value) select(startOfDay(parseDateKey(els.jump.value))); });
@@ -95,14 +106,33 @@ export function createAgendaView() {
     update();
   }
 
-  function goToDate(t) { mode = 'day'; select(t); }
+  /** troca entre a linha do tempo do dia e a lista de Afazeres */
+  function setMode(m, { render = true } = {}) {
+    if (m !== 'day' && m !== 'todos') return;
+    if (m === mode) return;
+    mode = m;
+    selKey = null;
+    root.classList.toggle('m-todos', m === 'todos');
+    els.todos.hidden = m !== 'todos';
+    if (!render) return;
+    if (m === 'todos') {
+      todos.update();
+      todos.onShow(); // abre em "Hoje" (o passado fica para cima)
+    } else {
+      scrollPending = true;
+      update();
+    }
+  }
+
+  function goToDate(t) { setMode('day', { render: false }); select(t); }
 
   async function onClick(e) {
     const t = e.target;
+    const modeBtn = t.closest('[data-mode]');
+    if (modeBtn) { setMode(modeBtn.dataset.mode); return; }
+    if (t.closest('.ag-todos')) return; // a lista de Afazeres cuida dos próprios toques
     const day = t.closest('[data-day]');
     if (day) { select(Number(day.dataset.day)); return; }
-    const modeBtn = t.closest('[data-mode]');
-    if (modeBtn) { mode = modeBtn.dataset.mode; selKey = null; scrollPending = true; update(); return; }
     const block = t.closest('[data-key]');
     if (block) {
       if (suppressClick || t.closest('[data-handle]')) return;
@@ -212,12 +242,19 @@ export function createAgendaView() {
 
   function update() {
     if (!root) return;
+    if (mode === 'todos') { todos.update(); return; }
     if (press?.active) { renderDeferred = true; return; }
     renderTop();
     renderHint();
-    if (mode === 'day') renderDay(); else renderList();
+    renderDay();
     if (scrollPending) { scrollPending = false; requestAnimationFrame(scrollToRelevant); }
   }
+
+  /** a cada minuto: a linha do "agora" anda (a lista de Afazeres só muda quando algo muda) */
+  function tick() { if (mode === 'day') update(); }
+
+  /** ao voltar para a aba: em Afazeres, volta para "Hoje" (como a antiga aba fazia) */
+  function onShow() { if (mode === 'todos') todos.onShow(); }
 
   function renderTop() {
     const d = new Date(selected);
@@ -346,30 +383,9 @@ export function createAgendaView() {
     syncSelection();
   }
 
-  function renderList() {
-    const now = Date.now();
-    const from = selected;
-    const to = addDays(selected, 21);
-    const occs = expand(state, from, to, now);
-    els.daytitle.textContent = startOfDay(now) === from ? 'Próximas 3 semanas' : `3 semanas desde ${fmtDateShort(from, now)}`;
-    const groups = new Map();
-    for (const o of occs) {
-      const k = startOfDay(Math.max(o.start, from));
-      if (!groups.has(k)) groups.set(k, []);
-      groups.get(k).push(o);
-    }
-    if (!groups.size) {
-      setHTML(els.body, html`<div class="empty small"><div class="empty-ic">${ic('calendar', 'i xl')}</div><div class="empty-title">Nada agendado</div><div class="empty-text">Use o + para colocar eventos, visitas a locais ou compromissos na agenda.</div></div>`);
-      return;
-    }
-    setHTML(els.body, html`<div class="list">${[...groups.entries()].map(([d, list]) => html`
-      <div class="sec-h"><span>${dayLabel(d, now)}</span><small>${fmtDateShort(d, now)}</small></div>
-      <div class="group">${list.map((o) => occRow(o))}</div>`)}</div>`);
-  }
-
   function scrollToRelevant() {
     if (!root) return;
-    if (mode !== 'day') { root.scrollTop = 0; return; }
+    if (mode !== 'day') return;
     const tl = root.querySelector('.tl');
     if (!tl) return;
     const now = Date.now();
@@ -682,6 +698,9 @@ export function createAgendaView() {
     id: 'agenda',
     mount,
     update,
+    tick,
+    onShow,
     goToDate,
+    get mode() { return mode; },
   };
 }

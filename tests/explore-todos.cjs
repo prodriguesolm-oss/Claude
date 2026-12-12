@@ -67,7 +67,7 @@ const day = (offset) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDat
     await s.saveEvent({ placeId: theatro.id, name: 'Quebra-Nozes' }); // sem data
     await s.saveEvent({ placeId: trilha.id, name: 'Corrida na trilha', start: at(y, 7), end: at(y, 9) }); // já passou
     await s.saveVisit({ placeId: trilha.id, start: at(t0, 22), end: at(t0, 23) });
-    await s.saveItem({ title: 'Comprar presente', start: at(d2, 10), end: at(d2, 11), todo: true });
+    await s.saveItem({ title: 'Comprar presente', start: at(d2, 10), end: at(d2, 11) });
     await s.saveItem({ title: 'Dormir', start: at(d2, 0), end: at(d2, 8, 30) });
     await s.saveCommitment({ name: 'Trabalho', kind: 'daily', slots: [{ id: 'w', startMin: 9 * 60, endMin: 9 * 60 + 30 }], startDate: t0 });
     // terapia semanal, toda semana no mesmo dia da semana de ontem, desde 3 semanas atrás
@@ -80,7 +80,7 @@ const day = (offset) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDat
   // ---------- 1) abas ----------
   console.log('Abas');
   const tabs = await page.locator('.tab span').allInnerTexts();
-  assert(J(tabs) === J(['Agenda', 'Afazeres', 'Explorar', 'Compromissos', 'Favoritos', 'Histórico', 'Resumo']), `ordem das abas: ${tabs.join(' | ')}`);
+  assert(J(tabs) === J(['Agenda', 'Explorar', 'Compromissos', 'Favoritos', 'Histórico', 'Resumo', 'To do', 'Notas']), `ordem das abas: ${tabs.join(' | ')}`);
 
   // ---------- 2) Explorar ----------
   console.log('Explorar');
@@ -135,33 +135,38 @@ const day = (offset) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDat
   await shot('04-historico-detalhes');
   await page.locator('.as-wrap.open .as-cancel').click(); await wait(300);
 
-  // ---------- 4) Afazeres ----------
+  // ---------- 4) Afazeres (v18: dentro da Agenda, no alternador Dia | Afazeres; entra tudo) ----------
   console.log('Afazeres');
-  await tab('todos');
-  const todayHead = await view('todos').locator('[data-today]').boundingBox();
-  const headBox = await view('todos').locator('.vh').boundingBox();
+  const todosV = () => page.locator('[data-view=agenda] .ag-todos');
+  const afazeres = async () => {
+    await tab('agenda');
+    if (await todosV().isHidden()) await page.click('.ag-head [data-mode=todos]');
+    await wait(450);
+  };
+  await afazeres();
+  const todayHead = await todosV().locator('[data-today]').boundingBox();
+  const headBox = await todosV().locator('.vh').boundingBox();
   assert(Math.abs(todayHead.y - (headBox.y + headBox.height)) < 30, `abre em "Hoje" (Hoje em ${Math.round(todayHead.y)}, fim do topo em ${Math.round(headBox.y + headBox.height)})`);
-  const allTitles = await view('todos').locator('.occ-row .row-title').allInnerTexts();
+  const allTitles = await todosV().locator('.occ-row .row-title').allInnerTexts();
   assert(allTitles.includes('Orquestra Sinfônica') && allTitles.includes('Trilha Pedra Bonita') && allTitles.includes('Ilha de Paquetá'), 'visitas e eventos da agenda aparecem (inclusive o de ontem, mais acima)');
-  assert(!allTitles.includes('Trabalho') && !allTitles.includes('Terapia') && !allTitles.includes('Dormir'), 'compromissos e avulsos sem "Incluir em Afazeres" não aparecem');
-  assert(allTitles.includes('Comprar presente'), 'avulso com "Incluir em Afazeres" aparece');
-  const order = await view('todos').locator('.sec-h span').allTextContents();
+  assert(allTitles.includes('Trabalho') && allTitles.includes('Terapia') && allTitles.includes('Dormir') && allTitles.includes('Comprar presente'), 'entra tudo: compromissos e horários avulsos também');
+  const order = await todosV().locator('.sec-h span').allTextContents();
   assert(order.indexOf('Ontem') < order.indexOf('Hoje') && order.indexOf('Hoje') < order.indexOf('Amanhã') + (order.includes('Amanhã') ? 0 : 99), `dias em ordem, o passado acima (${order.slice(0, 5).join(', ')})`);
   await shot('05-afazeres');
-  // ligar "Incluir em Afazeres" na terapia
+  // "Não incluir em Afazeres" no trabalho (rotina)
   await tab('commitments');
-  await view('commitments').locator('.row', { hasText: 'Terapia' }).click(); await wait(500);
-  assert(await sheet().locator('input[name=todo]').count() === 1 && !(await sheet().locator('input[name=todo]').isChecked()), 'cadastro do compromisso tem "Incluir em Afazeres" (desligado por padrão)');
-  await sheet().locator('input[name=todo]').evaluate((el) => el.closest('label').click()); await wait(150);
+  await view('commitments').locator('.row', { hasText: 'Trabalho' }).click(); await wait(500);
+  assert(await sheet().locator('input[name=noTodo]').count() === 1 && !(await sheet().locator('input[name=noTodo]').isChecked()), 'cadastro do compromisso tem "Não incluir em Afazeres" (desligado por padrão)');
+  await sheet().locator('input[name=noTodo]').evaluate((el) => el.closest('label').click()); await wait(150);
   await sheet().locator('[data-sheet=right]').click(); await wait(700);
-  await tab('todos');
-  const withTherapy = await view('todos').locator('.occ-row .row-title').allInnerTexts();
-  assert(withTherapy.includes('Terapia'), 'depois de ligar, a terapia aparece em Afazeres');
-  await view('todos').locator('[data-chip=commitment]').click(); await wait(250);
-  const onlyC = [...new Set(await view('todos').locator('.occ-row .row-title').allInnerTexts())];
+  await afazeres();
+  const without = await todosV().locator('.occ-row .row-title').allInnerTexts();
+  assert(!without.includes('Trabalho') && without.includes('Terapia'), 'depois de ligar, o trabalho sai de Afazeres (a terapia continua)');
+  await todosV().locator('[data-chip=commitment]').click(); await wait(250);
+  const onlyC = [...new Set(await todosV().locator('.occ-row .row-title').allInnerTexts())];
   assert(J(onlyC) === J(['Terapia']), 'filtro "Compromissos"');
-  await view('todos').locator('[data-act=clear-facets]').click(); await wait(200);
-  await view('todos').locator('.occ-row', { hasText: 'Orquestra' }).first().click(); await wait(600);
+  await todosV().locator('[data-act=clear-facets]').click(); await wait(200);
+  await todosV().locator('.occ-row', { hasText: 'Orquestra' }).first().click(); await wait(600);
   assert(await sheet().count() === 1 && /Orquestra/.test(await sheet().innerText()), 'tocar num afazer abre a ficha (como na agenda)');
   await sheet().locator('[data-sheet=left]').click(); await wait(300);
 
@@ -189,6 +194,7 @@ const day = (offset) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDat
   // ---------- 6) agenda: atravessar a meia-noite ----------
   console.log('Agenda: virada da meia-noite');
   await tab('agenda');
+  if (await todosV().isVisible()) { await todosV().locator('[data-mode=day]').click(); await wait(400); } // a Agenda lembra o modo (estava em Afazeres)
   await page.locator('[data-ref=jump]').fill(dk(D2)); await wait(500);
   await page.locator('[data-view=agenda]').evaluate((el) => { el.scrollTop = 0; }); await wait(300);
   assert(await view('agenda').locator('.tl-ext').count() === 2 && /noite/i.test(await view('agenda').locator('.tl-ext').first().innerText()), 'o dia mostra o fim da noite anterior (e a madrugada seguinte)');

@@ -1,7 +1,8 @@
-// Aba "Afazeres": o que está marcado na agenda, dia a dia, numa lista fácil de ler.
-// Entram sempre as visitas a locais e os eventos com data; compromissos e horários avulsos só se tiverem
-// "Incluir em Afazeres" ligado. Abre em Hoje — rolando para baixo, o que vem; para cima, o que já passou.
-import { state } from '../store.js';
+// "Afazeres" (dentro da aba Agenda, no alternador Dia | Afazeres): tudo o que está marcado na agenda, dia a
+// dia, numa lista fácil de ler — visitas, eventos, compromissos e horários avulsos. Compromissos e avulsos
+// marcados com "Não incluir em Afazeres" ficam de fora. Abre em Hoje — rolando para baixo, o que vem; para
+// cima, o que já passou.
+import { state, subscribe } from '../store.js';
 import { html, ic } from '../ui.js';
 import { createListView } from './listview.js';
 import { occRow } from '../rows.js';
@@ -10,24 +11,38 @@ import { expand } from '../schedule.js';
 import { matchScore } from '../util.js';
 import { DAY, startOfDay, dayLabel, fmtDateShort } from '../time.js';
 
-const PAST_DAYS = 120; // compromissos/avulsos repetidos: até ~4 meses para trás
-const NEXT_DAYS = 365; // e um ano para frente
+const PAST_DAYS = 60; // compromissos repetidos: de 2 meses para trás…
+const NEXT_DAYS = 90; // …até 3 meses para frente (visitas, eventos e avulsos aparecem todos)
+
+let memo = null; // o mesmo cálculo serve para a lista, os filtros e o contador
+subscribe(() => { memo = null; });
 
 /** tudo o que entra em Afazeres (ocorrências da agenda) */
 export function todoOccs(now = Date.now()) {
+  if (memo && Math.abs(now - memo.at) < 30_000) return memo.val;
   const sub = {
     ...state,
-    commitments: state.commitments.filter((c) => c.todo),
-    items: (state.items || []).filter((i) => i.todo),
+    commitments: state.commitments.filter((c) => !c.noTodo),
+    items: (state.items || []).filter((i) => !i.noTodo),
   };
-  let from = startOfDay(now) - PAST_DAYS * DAY;
-  let to = startOfDay(now) + NEXT_DAYS * DAY;
-  for (const x of [...state.events, ...state.visits]) { // visitas e eventos: todos, mesmo fora dessa janela
+  const winFrom = startOfDay(now) - PAST_DAYS * DAY;
+  const winTo = startOfDay(now) + NEXT_DAYS * DAY;
+  const out = new Map();
+  for (const o of expand(sub, winFrom, winTo, now)) out.set(o.key, o);
+  // visitas, eventos e avulsos fora da janela também (são poucos); compromissos repetidos, só na janela
+  let from = winFrom;
+  let to = winTo;
+  for (const x of [...state.events, ...state.visits, ...sub.items]) {
     if (x.start == null) continue;
     from = Math.min(from, x.start);
     to = Math.max(to, x.end + 1);
   }
-  return expand(sub, from, to, now);
+  const rest = { ...sub, commitments: [] };
+  if (from < winFrom) for (const o of expand(rest, from, winFrom, now)) if (!out.has(o.key)) out.set(o.key, o);
+  if (to > winTo) for (const o of expand(rest, winTo, to, now)) if (!out.has(o.key)) out.set(o.key, o);
+  const val = [...out.values()];
+  memo = { at: now, val };
+  return val;
 }
 
 const KIND_FACETS = [
@@ -36,13 +51,20 @@ const KIND_FACETS = [
 ];
 
 const TODO_SORTS = [
-  ['asc', 'Data: do mais próximo ao mais distante', 'Data ↓'],
-  ['desc', 'Data: do mais distante ao mais próximo', 'Data ↑'],
+  ['asc', 'Data: do mais próximo ao mais distante', '↓'],
+  ['desc', 'Data: do mais distante ao mais próximo', '↑'],
 ];
+
+/** pendentes de hoje (aparece ao lado de "Hoje") */
+function todayPending(now = Date.now()) {
+  const t0 = startOfDay(now);
+  return todoOccs(now).filter((o) => o.start < t0 + DAY && o.end > t0 && o.status !== 'done' && o.status !== 'missed').length;
+}
 
 let firstShow = true;
 
-export const createTodosView = () => createListView({
+/** opts.titleRow: a linha de cima (na Agenda, com o alternador Dia | Afazeres) */
+export const createTodosView = (opts = {}) => createListView(Object.assign({
   id: 'todos',
   title: 'Afazeres',
   placeholder: 'Buscar nos afazeres',
@@ -50,9 +72,7 @@ export const createTodosView = () => createListView({
   facetItems: () => todoOccs(),
   sorts: TODO_SORTS,
   subtitle: (c) => {
-    const now = Date.now();
-    const t0 = startOfDay(now);
-    const n = todoOccs(now).filter((o) => o.start < t0 + DAY && o.end > t0 && o.status !== 'done' && o.status !== 'missed').length;
+    const n = todayPending();
     if (c && c.filtered && c.shown != null) return `${c.shown} ${c.shown === 1 ? 'item' : 'itens'}`;
     return n ? `${n} para hoje` : 'nada para hoje';
   },
@@ -64,7 +84,7 @@ export const createTodosView = () => createListView({
       .sort((a, b) => (c.sort === 'desc' ? b.start - a.start : a.start - b.start));
     c.shown = list.length;
     if (!all.length) {
-      return html`<div class="empty"><div class="empty-ic">${ic('checklist', 'i xl')}</div><div class="empty-title">Nada em Afazeres ainda</div><div class="empty-text">Aparecem aqui as visitas a locais e os eventos marcados na agenda. Compromissos e horários avulsos entram se você ligar “Incluir em Afazeres” no cadastro deles (ex.: terapia).</div></div>`;
+      return html`<div class="empty"><div class="empty-ic">${ic('checklist', 'i xl')}</div><div class="empty-title">Nada em Afazeres ainda</div><div class="empty-text">Aparece aqui tudo o que está na agenda: visitas, eventos, compromissos e horários avulsos. Para deixar algo de fora (ex.: dormir, trabalho), ligue “Não incluir em Afazeres” no cadastro dele.</div></div>`;
     }
     const days = new Map();
     for (const o of list) {
@@ -74,12 +94,14 @@ export const createTodosView = () => createListView({
     }
     if (!c.q && !days.has(today)) days.set(today, []); // "Hoje" sempre aparece (é onde a aba abre)
     const keys = [...days.keys()].sort((a, b) => (c.sort === 'desc' ? b - a : a - b));
-    return html`${keys.map((k) => {
+    const found = c.filtered ? html`<div class="list-meta">${list.length ? `${list.length} ${list.length === 1 ? 'item' : 'itens'}` : 'Nada encontrado'}</div>` : '';
+    return html`${found}${keys.map((k) => {
       const os = days.get(k);
       const rel = dayLabel(k, now);
       const isToday = k === today;
       const title = isToday ? 'Hoje' : rel;
-      return html`<div class="sec-h ${k < today ? 'past' : ''} ${isToday ? 'today' : ''}" ${isToday ? html`data-today="1"` : ''}><span>${title}</span><small>${fmtDateShort(k, now)}${k < today ? ' · passado' : ''}</small></div>
+      const pend = isToday ? todayPending(now) : 0;
+      return html`<div class="sec-h ${k < today ? 'past' : ''} ${isToday ? 'today' : ''}" ${isToday ? html`data-today="1"` : ''}><span>${title}</span><small>${fmtDateShort(k, now)}${k < today ? ' · passado' : ''}${isToday ? ` · ${pend ? `${pend} para hoje` : 'nada pendente'}` : ''}</small></div>
         <div class="group">${os.length ? os.map((o) => occRow(o)) : html`<div class="note todo-empty">Nada marcado para hoje.</div>`}</div>`;
     })}<div class="todo-tail" aria-hidden="true"></div>`; // espaço no fim: "Hoje" sempre consegue ficar no topo
   },
@@ -101,4 +123,4 @@ export const createTodosView = () => createListView({
     };
     if (firstShow) { firstShow = false; requestAnimationFrame(go); } else go();
   },
-});
+}, opts));

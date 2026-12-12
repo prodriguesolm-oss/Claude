@@ -5,8 +5,9 @@
 const NAME = 'agentonator';
 // v1: locais, eventos, visitas, compromissos, histórico, fotos, meta
 // v2: + items (horários avulsos). Atualizar a versão só CRIA o que falta — nada existente é apagado.
-const VERSION = 2;
-export const STORES = ['places', 'events', 'visits', 'commitments', 'history', 'photos', 'meta', 'items'];
+// v3: + regions (regiões e sub-regiões), cats (categorias do To do e das Notas), tasks (To do), notes (Notas)
+const VERSION = 3;
+export const STORES = ['places', 'events', 'visits', 'commitments', 'history', 'photos', 'meta', 'items', 'regions', 'cats', 'tasks', 'notes'];
 
 let dbPromise = null;
 

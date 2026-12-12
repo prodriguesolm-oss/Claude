@@ -47,7 +47,7 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   await view('places').locator('.fab').click();
   await page.waitForTimeout(400);
   await sheet().locator('input[name=name]').fill('Teatro Municipal');
-  await sheet().locator('textarea[name=address]').fill('Praça Floriano, s/n - Centro, Rio de Janeiro');
+  await sheet().locator('textarea[name=notes]').fill('Praça Floriano, s/n - Centro, Rio de Janeiro');
   await sheet().locator('[data-seg=category] button[data-v=cultura]').click();
   await page.evaluate(() => new Promise((res) => { const c = document.createElement('canvas'); c.width = 1200; c.height = 800; const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 1200, 800); g.addColorStop(0, '#ff9f0a'); g.addColorStop(1, '#bf5af2'); x.fillStyle = g; x.fillRect(0, 0, 1200, 800); window.__png = c.toDataURL('image/png'); res(); }));
   fs.writeFileSync(PHOTO, Buffer.from((await page.evaluate(() => window.__png)).split(',')[1], 'base64'));
@@ -60,7 +60,7 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
   await view('places').locator('.fab').click(); await page.waitForTimeout(400);
   await sheet().locator('input[name=name]').fill('Trilha da Vista Chinesa');
-  await sheet().locator('textarea[name=address]').fill('Estrada da Vista Chinesa, Alto da Boa Vista');
+  await sheet().locator('textarea[name=notes]').fill('Estrada da Vista Chinesa, Alto da Boa Vista');
   await sheet().locator('[data-seg=category] button[data-v=aventura]').click();
   await sheet().locator('label.cell:has(input[name=schedule]) .sw').click();
   await sheet().locator('input[name=vDate]').fill(dk(tomorrow));
@@ -267,10 +267,12 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   await sheet().locator('[data-sheet=left]').click(); await page.waitForTimeout(400);
   assert((await view('agenda').locator('.tl-b.k-item').innerText()).includes('19:00'), 'horário avulso adiado em 1h');
 
-  // modo lista
-  await page.click('[data-mode=list]'); await page.waitForTimeout(300);
-  await shot('14-agenda-list');
-  await page.click('[data-mode=day]');
+  // alternador Dia | Afazeres (Afazeres substituiu o antigo modo lista)
+  await page.click('.ag-head [data-mode=todos]'); await page.waitForTimeout(400);
+  assert(await view('agenda').locator('.ag-todos .occ-row:has-text("Shopping Leblon")').count() >= 1, 'Afazeres (na Agenda) mostra o horário avulso');
+  await shot('14-agenda-todos');
+  await page.click('.ag-todos [data-mode=day]'); await page.waitForTimeout(300);
+  assert(await view('agenda').locator('.tl').isVisible(), 'volta para o Dia');
 
   // ---------- Favoritos / Histórico ----------
   console.log('Favoritos e Histórico');
@@ -286,7 +288,7 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(700);
   const counts = await page.evaluate(async () => { const { state } = await import('./js/store.js'); return [state.places.length, state.events.length, state.commitments.length, state.history.length, state.places.filter(p => p.favorite).length, state.items.length]; });
   assert(JSON.stringify(counts) === JSON.stringify([5, 3, 4, 1, 1, 1]), `após recarregar, dados intactos ${JSON.stringify(counts)}`);
-  const photoOk = await page.evaluate(async () => { const s = await import('./js/store.js'); const p = s.state.places.find(x => x.name === 'Teatro Municipal'); return !!(p.thumb && await s.getPhoto(p.id)); });
+  const photoOk = await page.evaluate(async () => { const s = await import('./js/store.js'); const p = s.state.places.find(x => x.name === 'Teatro Municipal'); return !!(p.thumb && await s.getPhoto(s.mainPhotoId(p))); });
   assert(photoOk, 'foto do local continua salva');
 
   // auto-conclusão: evento no passado entra no histórico
@@ -309,7 +311,7 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   await ctx.setOffline(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(800);
-  const offlineOk = await page.evaluate(async () => { const { state } = await import('./js/store.js'); return document.querySelectorAll('.tab').length === 7 && state.places.length === 5; });
+  const offlineOk = await page.evaluate(async () => { const { state } = await import('./js/store.js'); return document.querySelectorAll('.tab').length === 8 && state.places.length === 5; });
   assert(offlineOk, 'app abre sem internet, com todos os dados');
   await ctx.setOffline(false);
 

@@ -5,17 +5,19 @@ import { html, ic, setHTML, overlayCount, alertDialog } from './ui.js';
 import { createAgendaView } from './views/agenda.js';
 import { createCommitmentsView, createFavoritesView, createHistoryView } from './views/lists.js';
 import { createExploreView } from './views/explore.js';
-import { createTodosView } from './views/todos.js';
 import { createSummaryView } from './views/summary.js';
+import { createTasksView } from './views/tasks.js';
+import { createNotesView } from './views/notes.js';
 
 const TABS = [
   { id: 'agenda', label: 'Agenda', icon: 'calendar', make: createAgendaView },
-  { id: 'todos', label: 'Afazeres', icon: 'checklist', make: createTodosView },
   { id: 'explore', label: 'Explorar', icon: 'compass', make: createExploreView }, // Locais | Eventos
   { id: 'commitments', label: 'Compromissos', icon: 'repeat', make: createCommitmentsView },
   { id: 'favorites', label: 'Favoritos', icon: 'star', make: createFavoritesView },
   { id: 'history', label: 'Histórico', icon: 'history', make: createHistoryView },
   { id: 'summary', label: 'Resumo', icon: 'chart', make: createSummaryView },
+  { id: 'tasks', label: 'To do', icon: 'checklist', make: createTasksView },
+  { id: 'notes', label: 'Notas', icon: 'notebook', make: createNotesView }, // Diário e Notas
 ];
 
 const views = new Map(); // id -> { view, el, dirty }
@@ -179,7 +181,7 @@ async function boot() {
   // a cada minuto: conclui o que passou e atualiza a linha do "agora"
   setInterval(async () => {
     await runSweep().catch(console.error);
-    if (current === 'agenda' && !overlayCount()) views.get('agenda')?.view.update();
+    if (current === 'agenda' && !overlayCount()) views.get('agenda')?.view.tick();
   }, 60_000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {

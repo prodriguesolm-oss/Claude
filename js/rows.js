@@ -6,6 +6,7 @@ import { dayLabel, fmtHM, fmtRange, MONTHS_SHORT, WD_CAP, fmtMin, fmtDateShort, 
 import { nextOccurrence, FREQ_LABEL, colorOf } from './schedule.js';
 import { KIND_ICON } from './icons.js';
 import { haptic } from './util.js';
+import { placeArea } from './places.js';
 import { openPlaceDetail } from './sheets.js';
 import { openEventForm, openCommitmentForm } from './forms.js';
 
@@ -27,7 +28,7 @@ export function placeRow(p, upcoming) {
     ${placeThumb(p)}
     <div class="row-main">
       <div class="row-title">${p.name}</div>
-      ${p.address ? html`<div class="row-sub">${p.address}</div>` : ''}
+      ${placeArea(state, p) ? html`<div class="row-sub">${placeArea(state, p)}</div>` : ''}
       <div class="row-meta">${catBadge(p.category)}${p.visited ? html`<span class="badge ok">${ic('check', 'i xs')} Visitado${p.visitedAt ? ` · ${fmtDateShort(p.visitedAt)}` : ''}</span>` : ''}${upcoming ? html`<span class="badge info">${ic('calendar', 'i xs')} ${dayLabel(upcoming.start)} ${fmtHM(upcoming.start)}</span>` : ''}</div>
     </div>
     <div class="tgls v">

@@ -1,6 +1,6 @@
 // Fichas: detalhe do local, item da agenda, menu "+" da agenda e Ajustes.
 import {
-  state, subscribe, toggleFavorite, toggleDate, setPlaceVisitedDate, setPlaceVisited, getPhoto, setOccStatus, cancelOccurrence,
+  state, subscribe, setOccStatus, cancelOccurrence,
   restoreOccurrence, unscheduleEvent, deleteEvent, deleteVisit, deleteCommitment, updateSettings,
   exportData, importData, wipeAll, db, deleteItem, markBackupDone, setRemind, mergeImport, previewMerge,
 } from './store.js';
@@ -10,95 +10,26 @@ import {
 import { isIOS, isStandalone } from './util.js';
 import { APP_VERSION, APP_DATE } from './version.js';
 import { openSheet, actionSheet, confirmDialog, alertDialog, toast, html, ic, setHTML } from './ui.js';
-import { placeThumb, catBadge, switchCell } from './widgets.js';
-import { openPlaceForm, openEventForm, openVisitForm, openCommitmentForm, openRescheduleForm, openItemForm } from './forms.js';
+import { switchCell } from './widgets.js';
+import { openEventForm, openVisitForm, openCommitmentForm, openRescheduleForm, openItemForm } from './forms.js';
 import { moveWithConflicts } from './conflicts.js';
-import { occRow, slotsSummary, STATUS_LABEL } from './rows.js';
+import { slotsSummary, STATUS_LABEL } from './rows.js';
 import { expand, occByKey, findConflicts, optMembers, colorOf, KIND_LABEL, FREQ_LABEL, SCOPE_LABEL, inHistory } from './schedule.js';
 import { addInSlot, offerPlanB, keepOnly, swipeRemove, finishNow, pullActions, applyPull, KIND_ACTIONS } from './reorg.js';
 import { KIND_ICON } from './icons.js';
 import { haptic } from './util.js';
+import { openRegionsManager } from './regions.js';
+import { regionsOf, subsOf } from './places.js';
 import {
   MIN, DAY, fmtDayLong, fmtRange, fmtDur, fmtHM, dayLabel, fmtDateShort, fmtMin, parseHM, dateKey, parseDateKey,
-  LEAD_OPTIONS, leadLabel, atMinutes,
+  LEAD_OPTIONS, leadLabel,
 } from './time.js';
 
 const remindText = (m) => (m === 0 ? 'Notificar na hora do início' : `Notificar ${leadLabel(m)} antes`);
 
-// ---------- detalhe do local ----------
+// ---------- detalhe do local (em placeview.js: Visitas, Fotos e Notas) ----------
 
-export function openPlaceDetail(id) {
-  let photoSrc = null;
-  const ctl = openSheet({
-    title: '', left: 'Fechar', right: 'Editar', className: 'detail-sheet',
-    onRight: () => { openPlaceForm({ id }); return false; },
-  });
-  const render = () => {
-    const p = state.places.find((x) => x.id === id);
-    if (!p) { ctl.close(); return; }
-    ctl.setTitle(p.name);
-    const now = Date.now();
-    const upcoming = expand(state, now, now + 400 * DAY, now).filter((o) => o.placeId === id && o.end > now && o.status !== 'missed');
-    const past = state.history.filter((h) => h.placeId === id).sort((a, b) => b.at - a.at).slice(0, 6);
-    const q = encodeURIComponent([p.name, p.address].filter(Boolean).join(', '));
-    setHTML(ctl.body, html`
-      <div class="hero ${p.hasPhoto ? '' : 'nophoto'}">${p.hasPhoto ? html`<img data-ref="heroimg" src="${photoSrc || p.thumb}" alt="Foto de ${p.name}">` : placeThumb(p, 'hero-ph')}</div>
-      <h2 class="detail-title">${p.name}</h2>
-      ${p.address ? html`<div class="detail-addr">${ic('pin', 'i xs')} <span>${p.address}</span></div>` : ''}
-      <div class="row-meta center">${catBadge(p.category)}${p.visited
-        ? html`<span class="badge ok">${ic('check', 'i xs')} Visitado${p.visitedAt ? ` em ${fmtDateShort(p.visitedAt, now)}` : ''}</span>`
-        : html`<span class="badge">Ainda não visitado</span>`}</div>
-      <div class="quick3 four">
-        <button type="button" class="${p.favorite ? 'on star' : ''}" data-act="fav">${ic('star', 'i', p.favorite)}<span>${p.favorite ? 'Favorito' : 'Favoritar'}</span></button>
-        <button type="button" class="${p.isDate ? 'on heart' : ''}" data-act="date">${ic('heart', 'i', p.isDate)}<span>Date</span></button>
-        <button type="button" class="${p.visited ? 'on check' : ''}" data-act="visited">${ic(p.visited ? 'checkCircleFill' : 'checkCircle')}<span>${p.visited ? 'Visitado' : 'Já fui'}</span></button>
-        <button type="button" data-act="visit">${ic('calendar')}<span>Agendar</span></button>
-      </div>
-      ${p.visited ? html`<div class="form-group"><label class="cell"><span class="cell-ic ok-ic">${ic('check', 'i sm')}</span><span class="lbl grow">Visitado em</span><input type="date" data-ref="visitedDate" value="${p.visitedAt ? dateKey(p.visitedAt) : ''}" max="${dateKey(now)}"></label></div>
-        <div class="group-foot">${p.visitedAt ? 'Toque na data para alterar.' : 'Sem data — toque para informar quando você foi.'}</div>` : ''}
-      <div class="form-group">
-        <button type="button" class="cell" data-act="event"><span class="cell-ic">${ic('ticket', 'i sm')}</span><span class="grow">Criar evento neste local</span>${ic('chevR', 'i sm muted')}</button>
-        <a class="cell" href="https://maps.apple.com/?q=${q}" target="_blank" rel="noopener"><span class="cell-ic">${ic('map', 'i sm')}</span><span class="grow">Abrir no Apple Maps</span>${ic('chevR', 'i sm muted')}</a>
-        <a class="cell" href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener"><span class="cell-ic">${ic('map', 'i sm')}</span><span class="grow">Abrir no Google Maps</span>${ic('chevR', 'i sm muted')}</a>
-      </div>
-      ${upcoming.length ? html`<div class="group-label">Na agenda</div><div class="group">${upcoming.slice(0, 8).map((o) => occRowWithDay(o, now))}</div>` : ''}
-      ${past.length ? html`<div class="group-label" style="margin-top:22px">Histórico neste local</div><div class="group">${past.map((h) => html`<div class="row mini"><span class="kicon sm c-${colorOf(h)}">${ic(KIND_ICON[h.kind], 'i xs')}</span><div class="row-main"><div class="row-title">${h.title}</div><div class="row-sub">${h.source === 'import' ? 'Feito antes do Agentonator (sem data)' : h.dateOnly ? `${fmtDateShort(h.at, now)} · visitado` : `${dayLabel(h.at, now)} · ${h.start != null ? fmtRange(h.start, h.end) : `marcado às ${fmtHM(h.at)}`}`}</div></div></div>`)}</div>` : ''}
-    `);
-  };
-  render();
-  const p0 = state.places.find((x) => x.id === id);
-  if (p0?.hasPhoto) {
-    getPhoto(id).then((full) => {
-      photoSrc = full;
-      const img = ctl.body.querySelector('[data-ref="heroimg"]');
-      if (img && full) img.src = full;
-    });
-  }
-  const unsub = subscribe(() => { if (!ctl.closed) render(); });
-  ctl.result.then(unsub);
-  ctl.body.addEventListener('change', async (e) => {
-    if (e.target.dataset.ref !== 'visitedDate' || !e.target.value) return;
-    await setPlaceVisitedDate(id, atMinutes(e.target.value, 12 * 60));
-    haptic();
-  });
-  ctl.body.addEventListener('click', async (e) => {
-    const key = e.target.closest('[data-key]')?.dataset.key;
-    if (key) { openOccurrenceSheet(key); return; }
-    const act = e.target.closest('[data-act]')?.dataset.act;
-    const p = state.places.find((x) => x.id === id);
-    if (!p) return;
-    if (act === 'fav') { await toggleFavorite('place', id); haptic(); }
-    if (act === 'date') { await toggleDate('place', id); haptic(); }
-    if (act === 'visited') { await setPlaceVisited(id, !p.visited); haptic(); }
-    if (act === 'visit') openVisitForm({ prefill: { placeId: id } });
-    if (act === 'event') openEventForm({ prefill: { placeId: id } });
-  });
-  return ctl.result;
-}
-
-function occRowWithDay(o, now) {
-  return html`<div class="occ-day-label">${dayLabel(o.start, now)}</div>${occRow(o)}`;
-}
+export { openPlaceDetail } from './placeview.js';
 
 // ---------- item da agenda ----------
 
@@ -400,11 +331,15 @@ export function openSettings() {
     const s = state.settings;
     const typed = ctl.body.querySelector('input[name=pushServer]');
     const typedValue = typed && document.activeElement === typed ? typed.value : null;
-    const counts = `${state.places.length} locais · ${state.events.length} eventos · ${state.commitments.length} compromissos · ${state.items.length} avulsos · ${state.history.length} no histórico`;
+    const counts = `${state.places.length} locais · ${state.events.length} eventos · ${state.commitments.length} compromissos · ${state.items.length} avulsos · ${state.history.length} no histórico · ${state.tasks.length} tarefas · ${state.notes.length} notas`;
+    const nReg = regionsOf(state).length;
+    const nSub = subsOf(state).length;
     setHTML(ctl.body, html`<form class="form" onsubmit="return false">
       <div class="group-label">Conflitos de horário</div>
       <div class="form-group">${POLICIES.map(([v, label, hint]) => html`<button type="button" class="cell radio" data-policy="${v}"><span class="grow"><span class="cell-title">${label}</span><span class="cell-hint">${hint}</span></span>${currentPolicy(s) === v ? ic('check', 'i accent') : ''}</button>`)}</div>
       ${notificationsHtml(s)}
+      <div class="group-label">Locais</div>
+      <div class="form-group"><button type="button" class="cell" data-act="regions"><span class="cell-ic">${ic('map', 'i sm')}</span><span class="grow"><span class="cell-title">Regiões e sub-regiões</span><span class="cell-hint">${nReg || nSub ? `${nReg} ${nReg === 1 ? 'região' : 'regiões'} · ${nSub} ${nSub === 1 ? 'sub-região' : 'sub-regiões'}` : 'Cadastre, renomeie ou exclua'}</span></span>${ic('chevR', 'i sm muted')}</button></div>
       <div class="group-label">Seus dados</div>
       <div class="form-group">
         <div class="cell"><span class="cell-ic">${ic('shield', 'i sm')}</span><span class="grow"><span class="cell-title">Salvo neste iPhone</span><span class="cell-hint">${counts}${storageInfo ? html`<br>${storageInfo}` : ''}</span></span></div>
@@ -456,6 +391,7 @@ export function openSettings() {
     const pol = e.target.closest('[data-policy]')?.dataset.policy;
     if (pol) { await updateSettings({ conflictPolicy: pol }); haptic(); return; }
     const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'regions') { openRegionsManager(); return; }
     if (act === 'push-on') {
       // enablePush pede a permissão logo no início: tem que acontecer direto neste toque (regra do iOS)
       const btn = e.target.closest('[data-act]');
