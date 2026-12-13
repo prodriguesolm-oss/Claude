@@ -960,10 +960,10 @@ b { font-weight: 600; }
 .pd-info .cell { min-height: 46px; }
 .pd-irow { gap: 10px; }
 .pd-ival { max-width: 55%; font-size: 16px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pd-ival.empty { color: var(--accent); font-size: 15px; }
+.pd-ival.unset { color: var(--accent); font-size: 15px; }
 .pd-irow input[type="date"] { max-width: 50%; }
 .pd-obs { display: block; width: 100%; padding: 13px 14px; border-radius: 12px; background: var(--card2); font-size: 15.5px; line-height: 1.45; text-align: left; white-space: pre-line; overflow-wrap: anywhere; }
-.pd-obs.empty { display: flex; align-items: center; gap: 6px; color: var(--accent); }
+.pd-obs.unset { display: flex; align-items: center; gap: 6px; color: var(--accent); }
 .pd-obs:active { background: var(--card3); }
 .pd-evs .pd-ev { width: 100%; text-align: left; }
 .pd-evs .pd-ev .row-main { display: flex; flex-direction: column; }

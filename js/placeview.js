@@ -170,7 +170,7 @@ export function openPlaceDetail(id, { tab: firstTab = 'about' } = {}) {
       .sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity));
     const info = (icon, label, value, act = 'edit') => html`<button type="button" class="cell pd-irow" data-act="${act}">
         <span class="cell-ic">${ic(icon, 'i sm')}</span><span class="grow">${label}</span>
-        <span class="pd-ival ${value ? '' : 'empty'}">${value || 'Definir'}</span>${ic('chevR', 'i xs muted')}</button>`;
+        <span class="pd-ival ${value ? '' : 'unset'}">${value || 'Definir'}</span>${ic('chevR', 'i xs muted')}</button>`;
     return html`
       ${next ? html`<button type="button" class="pd-next" data-key="${next.key}">
           <span class="pd-next-date c-${colorOf(next)}"><b>${new Date(next.start).getDate()}</b><small>${MONTHS_SHORT[new Date(next.start).getMonth()]}</small></span>
@@ -184,14 +184,14 @@ export function openPlaceDetail(id, { tab: firstTab = 'about' } = {}) {
       <div class="form-group pd-info">
         ${info('map', 'Região', region?.name)}
         ${info('pin', 'Sub-região', sub?.name)}
-        <button type="button" class="cell pd-irow" data-act="edit"><span class="cell-ic">${ic('sparkle', 'i sm')}</span><span class="grow">Categoria</span>${p.category ? catBadge(p.category) : html`<span class="pd-ival empty">Definir</span>`}${ic('chevR', 'i xs muted')}</button>
+        <button type="button" class="cell pd-irow" data-act="edit"><span class="cell-ic">${ic('sparkle', 'i sm')}</span><span class="grow">Categoria</span>${p.category ? catBadge(p.category) : html`<span class="pd-ival unset">Definir</span>`}${ic('chevR', 'i xs muted')}</button>
         ${p.visited ? html`<label class="cell pd-irow"><span class="cell-ic ok-ic">${ic('check', 'i sm')}</span><span class="grow">Visitado em</span><input type="date" data-ref="visitedDate" value="${p.visitedAt ? dateKey(p.visitedAt) : ''}" max="${dateKey(now)}"></label>`
-          : html`<button type="button" class="cell pd-irow" data-act="visited"><span class="cell-ic">${ic('checkCircle', 'i sm')}</span><span class="grow">Visitado</span><span class="pd-ival empty">Ainda não · marcar</span></button>`}
+          : html`<button type="button" class="cell pd-irow" data-act="visited"><span class="cell-ic">${ic('checkCircle', 'i sm')}</span><span class="grow">Visitado</span><span class="pd-ival unset">Ainda não · marcar</span></button>`}
         <div class="cell pd-irow"><span class="cell-ic">${ic('clock', 'i sm')}</span><span class="grow">Adicionado em</span><span class="pd-ival">${p.createdAt ? fmtDateShort(p.createdAt, now) : '—'}</span></div>
       </div>
       <div class="group-label pd-gl">Observações</div>
       ${p.notes ? html`<button type="button" class="pd-obs" data-act="edit">${p.notes}</button>`
-        : html`<button type="button" class="pd-obs empty" data-act="edit">${ic('plus', 'i xs')} Endereço, dicas, como chegar…</button>`}
+        : html`<button type="button" class="pd-obs unset" data-act="edit">${ic('plus', 'i xs')} Endereço, dicas, como chegar…</button>`}
       <div class="group-label pd-gl">Eventos neste local</div>
       <div class="group pd-evs">
         ${evs.map((e) => html`<button type="button" class="row mini pd-ev" data-event="${e.id}">
