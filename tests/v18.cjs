@@ -196,15 +196,16 @@ async function scenario(browser, title, prefix, fn) {
   await page.evaluate(async (id) => { const m = await import('./js/sheets.js'); m.openPlaceDetail(id); }, pid);
   await wait(600);
   await shot('1-top');
-  const stats = await page.locator('.sheet-wrap.open .pv-stat b').allTextContents();
+  await page.locator('.sheet-wrap.open .pd-tabs [data-tab=visits]').click(); await wait(400); // v19: abre em "Sobre"
+  const stats = await page.locator('.sheet-wrap.open .pd-kpi b').allTextContents();
   assert(stats[0] === '3' && stats[1] === '10h30', 'Visitas: 3 idas, 10h30 no total (a marcação do mesmo dia não conta): ' + JSON.stringify(stats));
-  await page.locator('.sheet-wrap.open .pv-tabs').scrollIntoViewIfNeeded();
+  await page.locator('.sheet-wrap.open .pd-tabs').scrollIntoViewIfNeeded();
   await wait(200);
   await shot('2-visits');
   // marcação em outro dia: conta 1h a mais
   await page.evaluate(async (id) => { const s = await import('./js/store.js'); const t = await import('./js/time.js'); await s.setPlaceVisitedDate(id, t.atMinutes(t.dateKey(Date.now() - 2 * 864e5), 11 * 60)); }, pid);
   await wait(400);
-  const stats2 = await page.locator('.sheet-wrap.open .pv-stat b').allTextContents();
+  const stats2 = await page.locator('.sheet-wrap.open .pd-kpi b').allTextContents();
   assert(stats2[0] === '4' && stats2[1] === '11h30', 'marcação em outro dia conta 1h: ' + JSON.stringify(stats2));
   // Fotos
   await page.locator('.sheet-wrap.open [data-tab=photos]').click(); await wait(300);
@@ -242,7 +243,7 @@ async function scenario(browser, title, prefix, fn) {
   assert(/pôr do sol/.test(firstText), 'mais nova no topo');
   const dateTxt = await page.locator('.sheet-wrap.open .pv-note .pv-note-date').first().textContent();
   assert(/Hoje · \d\d:\d\d/.test(dateTxt), 'mostra a data de criação: ' + dateTxt.trim());
-  await page.locator('.sheet-wrap.open .pv-tabs').scrollIntoViewIfNeeded();
+  await page.locator('.sheet-wrap.open .pd-tabs').scrollIntoViewIfNeeded();
   await shot('5-notes');
   // editar
   await page.locator('.sheet-wrap.open .pv-note').nth(1).click(); await wait(500);
@@ -256,7 +257,7 @@ async function scenario(browser, title, prefix, fn) {
   await wait(300);
   assert(await page.locator('.sheet-wrap.open [data-ref=newnote]').inputValue() === 'rascunho', 'rascunho da nota não some quando a tela atualiza');
   // lista de locais e agenda usam a foto principal
-  await page.locator('.sheet-wrap.open [data-sheet=left]').click(); await wait(500);
+  await page.locator('.sheet-wrap.open [data-act=close]').click(); await wait(500);
   await page.click('.tab[data-tab=explore]'); await wait(400);
   await shot('6-list');
   }));

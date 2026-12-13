@@ -105,19 +105,27 @@ borda mostra que tem mais).
   também oferece adiantá-lo, e **Terminei agora** (na ficha de algo em andamento) encerra o item e mostra o mesmo botão.
 
 ### Locais
-- **Cadastro**: nome, **Região**, **Sub-região** (opcional) e **Observações** (endereço, dicas… — entra na busca).
-  O antigo campo "Endereço" virou as Observações de cada local, sem perder nada.
-- **Região e Sub-região** são listas com busca: digitar filtra (ex.: "floresta" → *Floresta da Tijuca*), a setinha abre
-  a lista inteira e dá para **cadastrar uma nova** ali mesmo ("Cadastrar região “…”").
+- **Cadastro**: foto principal e nome no topo; **Onde** (Região e Sub-região); **Observações** (endereço, dicas… —
+  entra na busca); **Categoria** em botões coloridos (tocar de novo tira); Favorito e Date. O antigo campo
+  "Endereço" virou as Observações de cada local, sem perder nada.
+- **Região e Sub-região** são listas com busca que **flutuam sobre o formulário** (não empurram a tela): digitar
+  filtra (ex.: "floresta" → *Floresta da Tijuca*), a setinha abre a lista inteira e dá para **cadastrar uma nova**
+  ali mesmo ("Cadastrar região “…”"). Sem espaço embaixo (ex.: teclado aberto), a lista abre para cima.
   - Toda sub-região é ligada a **uma ou mais regiões** (escolhidas ao cadastrá-la).
   - Sem região escolhida, a lista de sub-regiões mostra **todas** (com a região de cada uma); escolher uma preenche a
     região sozinha — se ela tiver várias, a primeira em ordem alfabética.
   - Com região escolhida, a lista mostra **só as sub-regiões dela**.
 - **Ajustes → Regiões e sub-regiões**: cadastrar, renomear, excluir e mudar as regiões de cada sub-região. Excluir só
   tira a região (ou sub-região) dos locais que a usavam — o resto de cada local não muda.
-- **Ficha do local** (tocar num local): foto, região, observações, ★ ♥ ✓, Agendar e três abas:
-  - **Visitas**: todas as idas ao local — visitas e eventos da agenda já feitos, mais a marcação "Já fui". No topo:
-    número de visitas, horas no total, média por visita, primeira, última e a mais longa. Uma marcação "visitado"
+- **Ficha do local** (tocar num local): no topo, a **foto grande** (deslize para ver as outras; tocar abre em tela
+  cheia), com o nome, a região e as marcas por cima; ✕ e ✎ flutuam sobre a foto e, ao rolar, viram uma barra com o
+  nome. Logo abaixo: ★ Favorito, ♥ Date, ✓ Já fui, Agendar e **Mapas** (Apple Maps ou Google Maps), o resumo das
+  visitas (tocar leva à aba Visitas) e quatro abas que ficam presas no topo ao rolar:
+  - **Sobre**: o próximo item na agenda (ou um atalho para agendar), detalhes (região, sub-região, categoria,
+    visitado em, adicionado em), observações e os eventos do local;
+  - **Visitas**: todas as idas ao local — visitas e eventos da agenda já feitos, mais a marcação "Já fui" —, numa
+    linha do tempo separada por ano. No topo: número de visitas, horas no total, média por visita e a mais longa
+    (e a primeira e a última). Uma marcação "visitado"
     no mesmo dia de uma visita da agenda não conta duas vezes; sozinha, conta como **1 hora**.
   - **Fotos**: quantas fotos quiser; a **principal** (★) é a usada na Agenda, nas listas, no Histórico e no Resumo.
     Tocar numa foto: ver, deslizar para as outras, **Definir como principal** ou excluir.
@@ -226,6 +234,7 @@ node tests/lists-filters.cjs     # filtros múltiplos e ordenação (Locais, esc
 node tests/explore-todos.cjs     # Explorar, Afazeres, Histórico (ⓘ), ✓ em eventos, editar compromisso, meia-noite
 node tests/summary.cjs           # Resumo, "Incluir no resumo" com o mesmo nome, fotos, barra de abas
 node tests/v18.cjs               # Dia | Afazeres, regiões, ficha do local (visitas, fotos, notas), To do, Notas
+node tests/v19.cjs               # ficha do local redesenhada e cadastro (lista de regiões flutuante)
 ```
 
 Estrutura:

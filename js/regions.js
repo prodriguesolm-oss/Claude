@@ -139,8 +139,40 @@ export function bindRegionCombos(root) {
       input(kind).setAttribute('aria-expanded', 'true');
     }
     render(kind);
-    requestAnimationFrame(() => box[kind].scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+    place(kind);
   }
+
+  /**
+   * A lista é um menu flutuante (não empurra a tela): abre embaixo do campo, ou em cima se embaixo não
+   * couber (ex.: teclado aberto), com a altura que couber na parte visível da folha.
+   */
+  function place(kind) {
+    const l = list(kind);
+    const scroller = root.closest('.sheet-body');
+    const cellEl = box[kind].querySelector('.combo-cell');
+    if (!scroller || !cellEl) return;
+    const vv = window.visualViewport;
+    const viewTop = Math.max(scroller.getBoundingClientRect().top, vv ? vv.offsetTop : 0) + 8;
+    const viewBottom = Math.min(scroller.getBoundingClientRect().bottom, vv ? vv.offsetTop + vv.height : window.innerHeight) - 8;
+    let c = cellEl.getBoundingClientRect();
+    let below = viewBottom - c.bottom;
+    let above = c.top - viewTop;
+    if (below < 190 && above < 190) { // pouco espaço dos dois lados: sobe o campo para perto do topo
+      scroller.scrollTop += c.top - viewTop - 12;
+      c = cellEl.getBoundingClientRect();
+      below = viewBottom - c.bottom;
+      above = c.top - viewTop;
+    }
+    const up = below < 190 && above > below;
+    box[kind].classList.toggle('up', up);
+    l.style.maxHeight = `${Math.round(Math.max(140, Math.min(300, (up ? above : below) - 6)))}px`;
+  }
+  // teclado abrindo/fechando muda o espaço visível: reposiciona (e se desliga quando a folha fechou)
+  const onViewport = () => {
+    if (!root.isConnected) { window.visualViewport?.removeEventListener('resize', onViewport); return; }
+    for (const kind of Object.keys(box)) if (isOpen(kind)) place(kind);
+  };
+  window.visualViewport?.addEventListener('resize', onViewport);
 
   /** fecha a lista; um nome digitado igual ao de uma existente vira a escolha, campo vazio tira, o resto volta ao que estava */
   function hide(kind) {
@@ -182,9 +214,10 @@ export function bindRegionCombos(root) {
     });
     inp.addEventListener('input', () => {
       typed[kind] = inp.value;
-      if (!isOpen(kind)) show(kind); else render(kind);
+      if (!isOpen(kind)) show(kind); else { render(kind); place(kind); }
     });
     inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { hide(kind); inp.blur(); return; }
       if (e.key !== 'Enter') return;
       e.preventDefault();
       const first = list(kind).querySelector('[data-combo-pick], [data-combo-act="create"], [data-combo-act="link"]');

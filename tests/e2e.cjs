@@ -91,7 +91,7 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   await view('places').locator('.row:has-text("Teatro Municipal") .row-main').click();
   await page.waitForTimeout(600);
   await shot('05-place-detail');
-  await sheet().locator('[data-sheet=left]').click(); await page.waitForTimeout(400);
+  await sheet().locator('[data-act=close]').click(); await page.waitForTimeout(400); // v19: o ✕ flutua sobre a foto
 
   // ---------- Eventos ----------
   console.log('Eventos');

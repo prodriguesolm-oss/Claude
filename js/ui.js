@@ -121,7 +121,7 @@ export function openSheet({ title = '', body = '', left = 'Cancelar', right = nu
   return ctl;
 }
 
-/** Menu de ações (action sheet). Resolve com o `value` escolhido ou null. */
+/** Menu de ações (action sheet). Resolve com o `value` escolhido ou null. Ação com `href` vira um link (abre fora do app). */
 export function actionSheet({ title, message, messageHtml, actions, cancel = 'Cancelar' }) {
   hideToast();
   return new Promise((resolve) => {
@@ -132,7 +132,9 @@ export function actionSheet({ title, message, messageHtml, actions, cancel = 'Ca
       <div class="as" role="dialog" aria-modal="true">
         <div class="as-group">
           ${head ? html`<div class="as-head">${title ? html`<div class="as-title">${title}</div>` : ''}${message ? html`<div class="as-msg">${message}</div>` : ''}${messageHtml ? html`<div class="as-msg">${raw(messageHtml)}</div>` : ''}</div>` : ''}
-          ${actions.map((a, i) => html`<button type="button" class="as-btn ${a.style || ''} ${a.hint ? 'has-hint' : ''}" data-i="${i}">${a.icon ? ic(a.icon) : ''}<span class="as-lbl">${a.label}${a.hint ? html`<small>${a.hint}</small>` : ''}</span></button>`)}
+          ${actions.map((a, i) => (a.href
+            ? html`<a class="as-btn ${a.style || ''} ${a.hint ? 'has-hint' : ''}" href="${a.href}" target="_blank" rel="noopener" data-i="${i}">${a.icon ? ic(a.icon) : ''}<span class="as-lbl">${a.label}${a.hint ? html`<small>${a.hint}</small>` : ''}</span></a>`
+            : html`<button type="button" class="as-btn ${a.style || ''} ${a.hint ? 'has-hint' : ''}" data-i="${i}">${a.icon ? ic(a.icon) : ''}<span class="as-lbl">${a.label}${a.hint ? html`<small>${a.hint}</small>` : ''}</span></button>`))}
         </div>
         <button type="button" class="as-btn as-cancel" data-i="-1">${cancel}</button>
       </div>`);

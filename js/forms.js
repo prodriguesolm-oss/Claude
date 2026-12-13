@@ -209,31 +209,36 @@ export function openPlaceForm({ id = null, prefill = {} } = {}) {
   let photo; // undefined = mantém | null = remover | {full, thumb}
   const start = prefill.start || defaultStart();
 
+  // foto principal: quadrado ao lado do nome (a galeria completa fica na ficha do local, aba Fotos)
   const previewHtml = (src) => (src
     ? html`<img src="${src}" alt="Foto do local">`
-    : html`<div class="photo-empty">${ic('camera', 'i xl')}<span>Toque para adicionar uma foto</span></div>`);
+    : html`<span class="pf-noph">${ic('camera', 'i')}<small>Foto</small></span>`);
+  const others = Math.max(0, placePhotoIds(p).length - 1);
 
   const ctl = openSheet({
     title: prev ? 'Editar local' : 'Novo local',
     right: 'Salvar',
-    body: html`<form class="form" novalidate autocomplete="off">
+    className: 'pf-sheet',
+    body: html`<form class="form pf" novalidate autocomplete="off">
       <input type="file" accept="image/*" data-ref="file" hidden>
-      <div class="photo-pick">
-        <button type="button" class="photo-preview" data-act="pick-photo" aria-label="Escolher foto">${previewHtml(p.thumb)}</button>
-        <div class="photo-actions" data-ref="photoActions">
-          <button type="button" class="btn tinted sm" data-act="pick-photo">${ic('camera', 'i sm')} <span>${p.hasPhoto ? 'Nova foto principal' : 'Adicionar foto'}</span></button>
-          <button type="button" class="btn plain sm danger-text" data-act="remove-photo" ${p.hasPhoto ? '' : 'hidden'}>Remover</button>
+      <div class="pf-top">
+        <button type="button" class="pf-photo" data-act="pick-photo" aria-label="Escolher foto principal">${previewHtml(p.thumb)}</button>
+        <div class="pf-top-main">
+          <input type="text" name="name" class="pf-name" value="${p.name}" placeholder="Nome do local" required autocomplete="off" autocapitalize="words" enterkeyhint="next" aria-label="Nome do local">
+          <div class="pf-photo-acts" data-ref="photoActions">
+            <button type="button" class="pf-link" data-act="pick-photo">${ic('camera', 'i xs')} <span>${p.hasPhoto ? 'Trocar foto principal' : 'Adicionar foto'}</span></button>
+            <button type="button" class="pf-link danger-text" data-act="remove-photo" ${p.hasPhoto ? '' : 'hidden'}>Remover</button>
+          </div>
+          ${others ? html`<div class="pf-hint">+${others} ${others === 1 ? 'foto' : 'fotos'} na aba Fotos do local</div>` : ''}
         </div>
       </div>
-      ${placePhotoIds(p).length > 1 ? html`<div class="photo-hint">Esta é a foto principal. As outras ${placePhotoIds(p).length - 1} estão na ficha do local, aba Fotos.</div>` : ''}
-      <div class="form-group">
-        ${textCell('name', 'Nome', p.name, { placeholder: 'Ex.: Teatro Municipal', required: true })}
-        ${comboHTML('region', p.regionId)}
-        ${comboHTML('sub', p.subRegionId)}
-        ${textCell('notes', 'Observações', p.notes || p.address || '', { placeholder: 'Endereço, dicas, como chegar… (entra na busca)', multiline: true })}
-      </div>
-      <div class="group-label">Classificação (opcional)</div>
-      <div class="form-group pad">${segHTML('category', CAT_OPTIONS, p.category || '', 'wrap')}</div>
+      <div class="group-label">Onde</div>
+      <div class="form-group combo-group">${comboHTML('region', p.regionId)}${comboHTML('sub', p.subRegionId)}</div>
+      <div class="group-label">Observações</div>
+      <div class="form-group"><label class="cell top pf-notes"><textarea name="notes" rows="3" placeholder="Endereço, dicas, como chegar… (entra na busca)">${p.notes || p.address || ''}</textarea></label></div>
+      <div class="group-label">Categoria <span class="req">toque de novo para tirar</span></div>
+      <div class="pf-cats">${segHTML('category', CAT_OPTIONS.filter(([v]) => v), p.category || '', 'wrap catseg')}</div>
+      <div class="group-label">Marcar</div>
       <div class="form-group">${switchCell('favorite', 'Favorito', p.favorite, 'star')}${switchCell('isDate', 'Date ♥', !!p.isDate, 'heart')}</div>
       ${prev ? '' : html`<div class="group-label">Agenda (opcional)</div>
         <div class="form-group">
@@ -247,7 +252,7 @@ export function openPlaceForm({ id = null, prefill = {} } = {}) {
       const f = c.body.querySelector('form');
       combos.settle();
       const name = f.elements.name.value.trim();
-      if (!name) { shake(f.elements.name.closest('.cell')); toast('Dê um nome ao local', { icon: 'alert' }); return false; }
+      if (!name) { shake(f.elements.name); f.elements.name.focus(); toast('Dê um nome ao local', { icon: 'alert' }); return false; }
       const data = {
         id: prev?.id, name,
         regionId: f.elements.regionId.value || null,
@@ -277,7 +282,15 @@ export function openPlaceForm({ id = null, prefill = {} } = {}) {
   });
 
   const fileInput = ctl.body.querySelector('[data-ref="file"]');
-  const preview = ctl.body.querySelector('.photo-preview');
+  const preview = ctl.body.querySelector('.pf-photo');
+  // categoria: tocar de novo na escolhida tira a categoria (antes do seletor padrão marcar)
+  ctl.body.addEventListener('click', (e) => {
+    const b = e.target.closest('.catseg button');
+    if (!b || !b.classList.contains('on')) return;
+    e.stopPropagation();
+    b.classList.remove('on');
+    b.closest('.catseg').querySelector('input[type=hidden]').value = '';
+  }, true);
   const actions = ctl.body.querySelector('[data-ref="photoActions"]');
   bindFormWidgets(ctl.body);
   const combos = bindRegionCombos(ctl.body);
@@ -291,7 +304,7 @@ export function openPlaceForm({ id = null, prefill = {} } = {}) {
     try {
       photo = await processPhoto(file);
       setHTML(preview, previewHtml(photo.full));
-      actions.querySelector('[data-act="pick-photo"] span').textContent = 'Nova foto principal';
+      actions.querySelector('[data-act="pick-photo"] span').textContent = 'Trocar foto principal';
       actions.querySelector('[data-act="remove-photo"]').hidden = false;
     } catch (err) {
       alertDialog({ title: 'Foto não carregada', message: err.message });
@@ -310,7 +323,7 @@ export function openPlaceForm({ id = null, prefill = {} } = {}) {
       const next = prev ? placePhotoIds(prev).filter((x) => x !== mainPhotoId(prev))[0] : null;
       setHTML(preview, previewHtml(null));
       if (next) getPhoto(next).then((full) => { if (full && photo === null) setHTML(preview, previewHtml(full)); });
-      actions.querySelector('[data-act="pick-photo"] span').textContent = next ? 'Nova foto principal' : 'Adicionar foto';
+      actions.querySelector('[data-act="pick-photo"] span').textContent = next ? 'Trocar foto principal' : 'Adicionar foto';
       actions.querySelector('[data-act="remove-photo"]').hidden = true;
     }
     if (act === 'delete' && prev) {
