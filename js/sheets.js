@@ -29,7 +29,9 @@ const remindText = (m) => (m === 0 ? 'Notificar na hora do início' : `Notificar
 
 // ---------- detalhe do local (em placeview.js: Visitas, Fotos e Notas) ----------
 
-export { openPlaceDetail } from './placeview.js';
+// (importado aqui também: o botão "Ver local" da ficha de um item da agenda usa)
+import { openPlaceDetail } from './placeview.js';
+export { openPlaceDetail };
 
 // ---------- item da agenda ----------
 

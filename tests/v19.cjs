@@ -142,6 +142,50 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   assert(await top().locator('.pd-plan').count() === 1, 'nada na agenda: atalho para agendar uma visita');
   await shot('7-sem-foto');
 
+  await top().locator('[data-act=close]').click(); await wait(500);
+
+  // ---------- 4) todos os caminhos que abrem a ficha do local ----------
+  // (a v18 quebrou o "Ver local" da ficha de um item da agenda: nenhum teste passava por ele)
+  console.log('Todos os caminhos que abrem a ficha do local');
+  const opened = async (label) => {
+    await wait(700);
+    const ok = await page.locator('.sheet-wrap.open .place-sheet').count() >= 1 && await page.locator('.alert-wrap.open').count() === 0;
+    assert(ok, `${label} abre a ficha (sem erro)`);
+    while (await page.locator('.sheet-wrap.open').count()) { // fecha tudo o que abriu
+      const w = page.locator('.sheet-wrap.open').last();
+      if (await w.locator('[data-act=close]').count()) await w.locator('[data-act=close]').click(); else await w.locator('[data-sheet=left]').click();
+      await wait(450);
+    }
+  };
+  // a) agenda: ficha do item → "Ver local"
+  const visitKey = await page.evaluate(async () => { const { state } = await import('./js/store.js'); const v = state.visits.find((x) => x.start > Date.now()); return `visit:${v.id}`; });
+  await page.evaluate(async (k) => { (await import('./js/sheets.js')).openOccurrenceSheet(k); }, visitKey); await wait(700);
+  await top().locator('[data-act=open-place]').click();
+  await opened('Agenda → ficha do item → "Ver local"');
+  // b) Explorar → Locais → linha
+  await page.click('.tab[data-tab=explore]'); await wait(400);
+  await page.locator('[data-pane=places] .row', { hasText: 'Bar sem foto' }).locator('.row-main').click();
+  await opened('Explorar → Locais');
+  // c) Favoritos → ♥ Date → linha
+  await page.click('.tab[data-tab=favorites]'); await wait(400);
+  await page.locator('[data-view=favorites] [data-chip=date]').click(); await wait(300);
+  await page.locator('[data-view=favorites] .row', { hasText: 'Ilha de Paquetá' }).locator('.row-main').click();
+  await opened('Favoritos');
+  // d) Histórico → ⓘ → "Ver local"
+  await page.click('.tab[data-tab=history]'); await wait(400);
+  await page.locator('[data-view=history] .hrow').first().click(); await wait(500);
+  if (await page.locator('.as-wrap.open').count() === 0) await page.locator('[data-view=history] .hrow .info-btn').first().click();
+  await wait(400);
+  await page.locator('.as-wrap.open .as-btn', { hasText: 'Ver local' }).click();
+  await opened('Histórico → "Ver local"');
+  // e) agenda: tocar no bloco da visita → ficha → "Ver local" (o caminho do seu print)
+  await page.click('.tab[data-tab=agenda]'); await wait(400);
+  const dayKey = await page.evaluate(async (k) => { const { state } = await import('./js/store.js'); const t = await import('./js/time.js'); return t.dateKey(state.visits.find((v) => `visit:${v.id}` === k).start); }, visitKey);
+  await page.locator('[data-ref=jump]').fill(dayKey); await wait(500);
+  await page.locator(`.tl-b[data-key="${visitKey}"]`).click(); await wait(800);
+  await top().locator('[data-act=open-place]').click();
+  await opened('Agenda → bloco da visita → "Ver local"');
+
   console.log('\nCapturas em:', SHOTS);
   console.log('ERROS DE CONSOLE:', errors.length ? errors.join('\n') : 'nenhum');
   await browser.close();

@@ -227,6 +227,7 @@ Sem dependências e sem etapa de build: HTML + CSS + JavaScript (módulos ES).
 ```bash
 python3 -m http.server 8765      # servir localmente → http://localhost:8765
 npm test                         # testes da lógica da agenda (node:test)
+npm run check                    # antes de publicar: importações existem e nenhum nome indefinido (ESLint)
 node tests/e2e.cjs               # teste de ponta a ponta num iPhone emulado (requer Playwright)
 node tests/agenda-drag.cjs       # arrastar na agenda (gestos de toque simulados)
 node tests/agenda-reorg.cjs      # Plano B, deslizar, perguntar ao sobrepor, adiantar, desfazer/refazer
