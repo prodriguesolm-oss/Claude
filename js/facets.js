@@ -2,6 +2,7 @@
 import { state } from './store.js';
 import { actionSheet } from './ui.js';
 import { byName, collator } from './util.js';
+import { regionsOf, subsOf } from './places.js';
 
 export const CAT_OPTIONS = [
   ['cultura', 'Cultura'],
@@ -13,14 +14,36 @@ const CAT_ORDER = ['cultura', 'aventura', 'bares', 'outros', null];
 export const catRank = (c) => { const i = CAT_ORDER.indexOf(c || null); return i < 0 ? CAT_ORDER.length : i; };
 
 /** grupo de categorias (vale qualquer uma das ligadas) a partir de uma função que diz a categoria do item */
-export const catSection = (catOf) => ({ id: 'cat', mode: 'any', options: CAT_OPTIONS.map(([v, l]) => [v, l, (x) => catOf(x) === v]) });
+export const catSection = (catOf) => ({ id: 'cat', label: 'Categoria', mode: 'any', options: CAT_OPTIONS.map(([v, l]) => [v, l, (x) => catOf(x) === v]) });
+
+/**
+ * Região e Sub-região (do próprio local, ou do local do evento / do registro). Só aparecem se houver
+ * regiões (ou sub-regiões) cadastradas. Na lista de sub-regiões, as que não teriam nenhum item somem
+ * (ex.: escolhida a região Zona Sul, só aparecem as sub-regiões da Zona Sul).
+ */
+export function regionSections(placeOf) {
+  const regs = regionsOf(state);
+  const subs = subsOf(state);
+  const out = [];
+  if (regs.length) {
+    out.push({ id: 'region', label: 'Região', mode: 'any', options: [...regs.map((r) => [r.id, r.name, (x) => placeOf(x)?.regionId === r.id]), ['none', 'Sem região', (x) => !placeOf(x)?.regionId]] });
+  }
+  if (subs.length) {
+    out.push({ id: 'sub', label: 'Sub-região', mode: 'any', hideZero: true, options: [...subs.map((r) => [r.id, r.name, (x) => placeOf(x)?.subRegionId === r.id]), ['none', 'Sem sub-região', (x) => !placeOf(x)?.subRegionId]] });
+  }
+  return out;
+}
+
+/** ★ Favoritos e ♥ Date (os dois juntos = só o que é os dois) */
+const markSection = () => ({ id: 'mark', label: 'Favorito/Date', mode: 'all', options: [['fav', '★ Favoritos', (x) => !!x.favorite], ['date', '♥ Date', (x) => !!x.isDate]] });
 
 // ---------- Locais ----------
-// numa linha só: visitados / não visitados · ★ Favoritos e ♥ Date (juntos = os dois) · categorias
-export const PLACE_FACETS = [
-  { id: 'visit', mode: 'any', options: [['todo', 'Não visitados', (p) => !p.visited], ['visited', 'Visitados', (p) => !!p.visited]] },
-  { id: 'mark', mode: 'all', options: [['fav', '★ Favoritos', (p) => !!p.favorite], ['date', '♥ Date', (p) => !!p.isDate]] },
+// um menu por tipo: Status (visitados / não visitados) · Favorito/Date · Categoria · Região · Sub-região
+export const placeFacets = () => [
+  { id: 'visit', label: 'Status', mode: 'any', options: [['todo', 'Não visitados', (p) => !p.visited], ['visited', 'Visitados', (p) => !!p.visited]] },
+  markSection(),
   catSection((p) => p.category || null),
+  ...regionSections((p) => p),
 ];
 
 export const PLACE_SORTS = [
@@ -67,10 +90,11 @@ export const evVisited = (e, now = Date.now()) => e.status === 'done' || (e.stat
 const evPlace = (e) => state.places.find((p) => p.id === e.placeId);
 export const evCat = (e) => e.category || evPlace(e)?.category || null;
 
-export const EVENT_FACETS = [
-  { id: 'visit', mode: 'any', options: [['todo', 'Não visitados', (e) => !evVisited(e)], ['visited', 'Visitados', (e) => evVisited(e)]] },
-  { id: 'mark', mode: 'all', options: [['fav', '★ Favoritos', (e) => !!e.favorite], ['date', '♥ Date', (e) => !!e.isDate]] },
+export const eventFacets = () => [
+  { id: 'visit', label: 'Status', mode: 'any', options: [['todo', 'Não visitados', (e) => !evVisited(e)], ['visited', 'Visitados', (e) => evVisited(e)]] },
+  markSection(),
   catSection(evCat),
+  ...regionSections(evPlace),
 ];
 
 export const EVENT_SORTS = [

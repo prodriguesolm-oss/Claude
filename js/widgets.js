@@ -39,23 +39,97 @@ export function toggleFacet(sections, sel, id, v) {
   return { ...sel, [id]: cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v] };
 }
 
+/** contagens de cada opção de um grupo: quantos sobram se você ligar aquela opção (os outros filtros valem) */
+function facetRows(sections, s, sel, items) {
+  const others = facetPass(sections.filter((x) => x !== s), sel);
+  const own = s.mode === 'all' ? sel[s.id] || [] : [];
+  const base = items.filter((it) => others(it) && own.every((v) => optPass(s, v)(it)));
+  return s.options.map(([v, label, pass]) => ({ v, label, on: (sel[s.id] || []).includes(v), n: base.filter(pass).length }));
+}
+
 /**
- * Uma linha de chips (com um tracinho entre os grupos). A contagem de cada chip já considera
- * os outros filtros ligados; com algum ligado, "Limpar" aparece no começo da linha.
+ * Filtros como menus (v20): uma linha de botões — um por tipo de filtro (Status, Favorito/Date, Categoria,
+ * Região, Sub-região…). Tocar abre a lista daquele tipo, onde dá para marcar vários; o botão mostra o que
+ * está ligado ("Cultura", ou "Categoria · 2"). Grupo de uma opção só (ex.: ★ Favoritas) liga/desliga direto.
+ * Cada grupo pode ter: label (título), hideZero (esconde opções que não teriam nenhum item).
+ * open: id do grupo com o menu aberto (ou null).
  */
-export function facetBar(sections, sel, items) {
+export function facetBar(sections, sel, items, open = null) {
   const any = facetActive(sel);
-  const groups = sections.map((s) => {
-    const others = facetPass(sections.filter((x) => x !== s), sel);
-    const own = s.mode === 'all' ? sel[s.id] || [] : [];
-    const base = items.filter((it) => others(it) && own.every((v) => optPass(s, v)(it)));
-    return s.options.map(([v, label, pass]) => {
-      const on = (sel[s.id] || []).includes(v);
-      const n = base.filter(pass).length;
-      return html`<button type="button" class="chip ${on ? 'on' : ''} ${!on && !n ? 'zero' : ''}" data-chip="${v}" data-facet="${s.id}" aria-pressed="${on ? 'true' : 'false'}">${label}<small>${n}</small></button>`;
-    });
+  const pills = sections.map((s) => {
+    const vals = sel[s.id] || [];
+    const on = vals.length > 0;
+    const opts = s.options.map((o) => o[0]).join(' ');
+    if (s.options.length === 1) {
+      const [row] = facetRows(sections, s, sel, items);
+      return html`<button type="button" class="fdrop solo ${on ? 'on' : ''}" data-fdrop="${s.id}" data-opts="${opts}" aria-pressed="${on ? 'true' : 'false'}">${row.label}${on ? '' : html`<small>${row.n}</small>`}</button>`;
+    }
+    const names = vals.map((v) => s.options.find((o) => o[0] === v)?.[1]).filter(Boolean);
+    const text = !names.length ? s.label || 'Filtro' : names.length === 1 ? names[0] : `${s.label} · ${names.length}`;
+    return html`<button type="button" class="fdrop ${on ? 'on' : ''} ${open === s.id ? 'open' : ''}" data-fdrop="${s.id}" data-opts="${opts}" aria-haspopup="true" aria-expanded="${open === s.id ? 'true' : 'false'}">${text}${ic('chevDown', 'i xs fdrop-chev')}</button>`;
   });
-  return html`<div class="chips facets">${any ? html`<button type="button" class="chip clear" data-act="clear-facets">${ic('x', 'i xs')} Limpar</button>` : ''}${groups.map((g, i) => html`${i ? html`<span class="chip-sep" aria-hidden="true"></span>` : ''}${g}`)}</div>`;
+  const menuSec = open ? sections.find((s) => s.id === open && s.options.length > 1) : null;
+  return html`<div class="fdrops facets">${any ? html`<button type="button" class="fdrop clear" data-act="clear-facets">${ic('x', 'i xs')} Limpar</button>` : ''}${pills}</div>${menuSec ? facetMenu(menuSec, facetRows(sections, menuSec, sel, items)) : ''}`;
+}
+
+function facetMenu(s, rows) {
+  const anyOn = rows.some((r) => r.on);
+  const shown = rows.filter((r) => !(s.hideZero && !r.on && !r.n));
+  return html`<div class="fmenu" data-fmenu="${s.id}" role="dialog" aria-label="${s.label || 'Filtro'}">
+    <div class="fmenu-h"><b>${s.label || 'Filtro'}</b>${anyOn ? html`<button type="button" class="fmenu-clear" data-fclear="${s.id}">Limpar</button>` : ''}</div>
+    <div class="fmenu-hint">${s.mode === 'all' ? 'Marcando mais de um, mostra só o que tem todos.' : 'Dá para marcar mais de um.'}</div>
+    <div class="fmenu-list">${shown.map((r) => html`<button type="button" class="fopt ${r.on ? 'on' : ''} ${!r.on && !r.n ? 'zero' : ''}" data-facet="${s.id}" data-chip="${r.v}" role="menuitemcheckbox" aria-checked="${r.on ? 'true' : 'false'}"><span class="fchk">${ic('check', 'i xs')}</span><span class="grow">${r.label}</span><small>${r.n}</small></button>`)}
+      ${shown.length ? '' : html`<div class="fmenu-empty">Nada para filtrar aqui.</div>`}</div>
+    <button type="button" class="fmenu-done" data-fclose="1">Pronto</button>
+  </div>`;
+}
+
+/**
+ * Trata um toque nos filtros. Devolve { handled, sel, open, changed }:
+ *  - botão de um tipo: abre/fecha o menu dele (grupo de uma opção só: liga/desliga direto);
+ *  - opção do menu: liga/desliga (o menu continua aberto para marcar outras);
+ *  - Limpar (do menu ou da linha), Pronto, ou tocar fora do menu aberto: fecha / limpa.
+ */
+export function facetTap(target, sections, sel, open) {
+  const drop = target.closest('[data-fdrop]');
+  if (drop) {
+    const s = sections.find((x) => x.id === drop.dataset.fdrop);
+    if (s && s.options.length === 1) return { handled: true, sel: toggleFacet(sections, sel, s.id, s.options[0][0]), open: null, changed: true };
+    return { handled: true, sel, open: open === drop.dataset.fdrop ? null : drop.dataset.fdrop, changed: false };
+  }
+  const opt = target.closest('[data-facet][data-chip]');
+  if (opt) return { handled: true, sel: toggleFacet(sections, sel, opt.dataset.facet, opt.dataset.chip), open, changed: true };
+  const clr = target.closest('[data-fclear]');
+  if (clr) return { handled: true, sel: { ...sel, [clr.dataset.fclear]: [] }, open, changed: true };
+  if (target.closest('[data-act="clear-facets"]')) return { handled: true, sel: {}, open: null, changed: true };
+  if (target.closest('[data-fclose]')) return { handled: true, sel, open: null, changed: false };
+  if (target.closest('.fmenu')) return { handled: true, sel, open, changed: false };
+  if (open) return { handled: true, sel, open: null, changed: false }; // tocar fora fecha (e não faz mais nada)
+  return { handled: false };
+}
+
+/** redesenha a linha de filtros sem perder a rolagem (da linha e da lista do menu) e ajusta a altura do menu */
+export function setFacetHTML(container, h) {
+  const rowX = [...container.querySelectorAll('.chips, .fdrops')].map((c) => c.scrollLeft);
+  const listY = container.querySelector('.fmenu-list')?.scrollTop || 0;
+  container.innerHTML = String(h);
+  container.querySelectorAll('.chips, .fdrops').forEach((c, i) => { if (rowX[i]) c.scrollLeft = rowX[i]; });
+  const menu = container.querySelector('.fmenu');
+  if (!menu) return;
+  const list = menu.querySelector('.fmenu-list');
+  list.scrollTop = listY;
+  // o menu vai até pouco acima da barra de abas (ou do fim da folha, na escolha de local)
+  const sheet = container.closest('.sheet-body');
+  const tabbar = document.querySelector('.tabbar');
+  const vv = window.visualViewport;
+  const bottom = Math.min(
+    sheet ? sheet.getBoundingClientRect().bottom : tabbar ? tabbar.getBoundingClientRect().top : window.innerHeight,
+    vv ? vv.offsetTop + vv.height : window.innerHeight,
+  ) - 12;
+  menu.style.maxHeight = `${Math.max(220, bottom - menu.getBoundingClientRect().top)}px`;
+  // o botão do menu aberto fica à vista na linha
+  const pill = container.querySelector('.fdrop.open');
+  pill?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
 }
 
 /** redesenha os chips sem o chip tocado "pular" de lugar (o "Limpar" entra/sai no começo da linha) */

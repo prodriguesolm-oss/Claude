@@ -9,7 +9,7 @@ import { openPlaceDetail, openOccurrenceSheet } from '../sheets.js';
 import { occByKey, KIND_LABEL, inHistory } from '../schedule.js';
 import { KIND_ICON } from '../icons.js';
 import { matchScore, byName, collator } from '../util.js';
-import { PLACE_FACETS, PLACE_SORTS, placeComparator, CAT_OPTIONS, catSection, catRank, EVENT_FACETS, EVENT_SORTS, eventComparator, evVisited, evCat } from '../facets.js';
+import { placeFacets, PLACE_SORTS, placeComparator, CAT_OPTIONS, catSection, regionSections, catRank, eventFacets, EVENT_SORTS, eventComparator, evVisited, evCat } from '../facets.js';
 import { dayLabel, fmtDateShort, fmtHM, fmtRange, startOfDay, dateKey, atMinutes } from '../time.js';
 import { placeSearchFields } from '../places.js';
 
@@ -27,7 +27,7 @@ function filterAndRank(items, q, fieldsOf, fallbackSort) {
 const placeName = (id) => state.places.find((p) => p.id === id)?.name || '';
 
 // ---------- Locais ----------
-// Filtros numa linha só; dá para ligar vários (tocar de novo tira). Ver widgets.js → facetBar.
+// Filtros: um menu por tipo (Status, Favorito/Date, Categoria, Região, Sub-região); dá para marcar vários. Ver widgets.js → facetBar.
 
 const CAT_TITLE = Object.fromEntries([...CAT_OPTIONS, [null, 'Sem classificação']]);
 
@@ -37,7 +37,7 @@ export const createPlacesView = (opts = {}) => createListView(Object.assign({
   placeholder: 'Buscar por nome ou região',
   addLabel: 'Adicionar local',
   onAdd: () => openPlaceForm(),
-  facets: PLACE_FACETS,
+  get facets() { return placeFacets(); }, // as regiões mudam: o menu sempre mostra as atuais
   facetItems: () => state.places,
   sorts: PLACE_SORTS,
   subtitle: (c) => (c && c.filtered && c.shown != null ? `${c.shown} de ${state.places.length}` : plural(state.places.length, 'local', 'locais')),
@@ -77,7 +77,7 @@ export const createEventsView = (opts = {}) => createListView(Object.assign({
   placeholder: 'Buscar eventos ou locais',
   addLabel: 'Novo evento',
   onAdd: () => openEventForm(),
-  facets: EVENT_FACETS,
+  get facets() { return eventFacets(); },
   facetItems: () => state.events,
   sorts: EVENT_SORTS,
   subtitle: (c) => (c && c.filtered && c.shown != null ? `${c.shown} de ${state.events.length}` : plural(state.events.length, 'evento', 'eventos')),
@@ -238,10 +238,11 @@ function histEntries() {
   });
 }
 
-const HIST_FACETS = [
-  { id: 'kind', mode: 'any', options: [['place', 'Locais', (x) => isPlaceKind(x.h.kind)], ['event', 'Eventos', (x) => x.h.kind === 'event']] },
-  { id: 'mark', mode: 'all', options: [['fav', '★ Favoritos', (x) => x.fav], ['date', '♥ Date', (x) => x.date]] },
+const histFacets = () => [
+  { id: 'kind', label: 'Tipo', mode: 'any', options: [['place', 'Locais', (x) => isPlaceKind(x.h.kind)], ['event', 'Eventos', (x) => x.h.kind === 'event']] },
+  { id: 'mark', label: 'Favorito/Date', mode: 'all', options: [['fav', '★ Favoritos', (x) => x.fav], ['date', '♥ Date', (x) => x.date]] },
   catSection((x) => x.cat),
+  ...regionSections((x) => x.place),
 ];
 
 const HIST_SORTS = [
@@ -270,7 +271,7 @@ export const createHistoryView = () => createListView({
   id: 'history',
   title: 'Histórico',
   placeholder: 'Buscar no histórico',
-  facets: HIST_FACETS,
+  get facets() { return histFacets(); },
   facetItems: histEntries,
   sorts: HIST_SORTS,
   subtitle: (c) => {

@@ -1,6 +1,6 @@
 // Fábrica de abas no formato "título + busca + filtros + lista + botão +".
 import { html, setHTML, $ } from '../ui.js';
-import { viewHeader, searchBar, chipBar, setActiveChip, fab, facetBar, facetPass, toggleFacet, facetActive, sortButton, keepChipPlace } from '../widgets.js';
+import { viewHeader, searchBar, chipBar, setActiveChip, fab, facetBar, facetPass, facetTap, setFacetHTML, facetActive, sortButton } from '../widgets.js';
 import { handleRowAction } from '../rows.js';
 import { sortOf, chooseSort } from '../facets.js';
 
@@ -8,7 +8,7 @@ import { sortOf, chooseSort } from '../facets.js';
  * cfg: { id, title, placeholder, filters: () => [[v,label,count?]], initialFilter,
  *        addLabel?, onAdd?(), renderList(ctx) -> html, subtitle?(ctx) -> string,
  *        onClick?(target, event) -> bool, headerExtra?() -> html }
- * Filtros em seções (no lugar de `filters`): facets: [{ id, mode, options }], facetItems: () => itens
+ * Filtros em menus (no lugar de `filters`): facets: [{ id, label, mode, options }], facetItems: () => itens
  * Ordenação: sorts: [[valor, rótulo, curto]] (a escolha fica guardada por aba)
  * ctx = { q, filter, sel, pass, sort, shown } — renderList pode preencher ctx.shown (quantos mostrou)
  * titleRow?(ctx, { count, sortBtn }) -> html: troca a linha do título (ex.: alternador "Locais | Eventos")
@@ -19,6 +19,7 @@ export function createListView(cfg) {
   let q = '';
   let filter = cfg.initialFilter;
   let sel = {};
+  let fopen = null; // menu de filtro aberto
   const els = {};
 
   function mount(el) {
@@ -27,7 +28,7 @@ export function createListView(cfg) {
       <header class="vh">
         <div data-ref="title"></div>
         ${searchBar(cfg.placeholder)}
-        <div data-ref="chips"></div>
+        <div class="fwrap" data-ref="chips"></div>
       </header>
       <div data-ref="extra"></div>
       <div class="list" data-ref="list"></div>
@@ -40,24 +41,32 @@ export function createListView(cfg) {
       renderList();
     });
     root.addEventListener('click', async (e) => {
-      const fchip = e.target.closest('[data-facet]');
-      if (fchip && cfg.facets) {
-        sel = toggleFacet(cfg.facets, sel, fchip.dataset.facet, fchip.dataset.chip);
-        keepChipPlace(els.chips, fchip, renderChips);
-        renderList();
-        return;
+      if (cfg.facets) {
+        const r = facetTap(e.target, cfg.facets, sel, fopen);
+        if (r.handled) {
+          sel = r.sel;
+          fopen = r.open;
+          renderChips();
+          if (r.changed) renderList();
+          return;
+        }
       }
       const chip = e.target.closest('[data-chip]');
       if (chip) { filter = chip.dataset.chip; setActiveChip(root, filter); renderList(); chip.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' }); return; }
       const t = e.target.closest('[data-act]');
       if (!t) { if (cfg.onClick) cfg.onClick(e.target, e); return; }
       if (t.dataset.act === 'clear-q') { input.value = ''; q = ''; input.closest('.search').classList.remove('has'); renderList(); return; }
-      if (t.dataset.act === 'clear-facets') { sel = {}; renderChips(); renderList(); return; }
       if (t.dataset.act === 'sort' && cfg.sorts) { if (await chooseSort(cfg.sortKey || cfg.id, cfg.sorts)) renderList(); return; }
       if (t.dataset.act === 'add' && cfg.onAdd) { cfg.onAdd(); return; }
       if (cfg.onClick && cfg.onClick(t, e)) return;
       await handleRowAction(t);
     });
+    // menu de filtro aberto: tocar em qualquer lugar fora da aba (barra de abas, espaço vazio) também fecha
+    document.addEventListener('click', (e) => {
+      if (!fopen || root.contains(e.target)) return;
+      fopen = null;
+      renderChips();
+    }, true);
     root.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && e.target.matches('input[name=q]')) e.target.blur();
     });
@@ -74,9 +83,7 @@ export function createListView(cfg) {
   }
 
   function renderChips() {
-    const rows = [...els.chips.querySelectorAll('.chips')].map((c) => c.scrollLeft);
-    setHTML(els.chips, cfg.facets ? facetBar(cfg.facets, sel, cfg.facetItems()) : chipBar(cfg.filters(), filter));
-    els.chips.querySelectorAll('.chips').forEach((c, i) => { if (rows[i]) c.scrollLeft = rows[i]; });
+    setFacetHTML(els.chips, cfg.facets ? facetBar(cfg.facets, sel, cfg.facetItems(), fopen) : chipBar(cfg.filters(), filter));
   }
 
   function renderList() {

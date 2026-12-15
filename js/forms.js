@@ -7,9 +7,9 @@ import { openSheet, html, ic, raw, toast, shake, confirmDialog, alertDialog, set
 import {
   segHTML, switchCell, textCell, dateTimeCells, durationCell, readStart, placePickerCell,
   bindFormWidgets, searchBar, placeThumb, remindCells, readRemind, chipBar, catBadge,
-  facetBar, facetPass, toggleFacet, sortButton, keepChipPlace,
+  facetBar, facetPass, facetTap, setFacetHTML, sortButton,
 } from './widgets.js';
-import { PLACE_FACETS, PLACE_SORTS, placeComparator, sortOf, chooseSort } from './facets.js';
+import { placeFacets, PLACE_SORTS, placeComparator, sortOf, chooseSort } from './facets.js';
 import { pushReady } from './push.js';
 import { resolveConflicts, confirmSeries } from './conflicts.js';
 import { processPhoto } from './photo.js';
@@ -68,10 +68,11 @@ function openFilterPicker(cfg) {
   let q = '';
   let filter = cfg.initial || 'all';
   let sel = {};
+  let fopen = null; // menu de filtro aberto
   const ctl = openSheet({
     title: cfg.title,
     className: 'picker-sheet',
-    body: html`<div class="sticky-search">${searchBar(cfg.placeholder)}<div data-ref="chips"></div>${cfg.sorts ? html`<div class="pick-tools" data-ref="ptools"></div>` : ''}</div>
+    body: html`<div class="sticky-search">${searchBar(cfg.placeholder)}<div class="fwrap" data-ref="chips"></div>${cfg.sorts ? html`<div class="pick-tools" data-ref="ptools"></div>` : ''}</div>
       ${cfg.newLabel ? html`<div class="form-group"><button type="button" class="cell" data-act="new"><span class="cell-ic accent">${ic('plus', 'i sm')}</span><span class="accent grow">${cfg.newLabel}</span></button></div>` : ''}
       <div class="group" data-ref="plist"></div>`,
   });
@@ -80,10 +81,8 @@ function openFilterPicker(cfg) {
   const toolsEl = ctl.body.querySelector('[data-ref="ptools"]');
   const passOf = (v) => (cfg.filters.find((f) => f[0] === v) || cfg.filters[0])[2];
   const renderChips = () => {
-    const rows = [...chipsEl.querySelectorAll('.chips')].map((c) => c.scrollLeft);
-    setHTML(chipsEl, cfg.facets ? facetBar(cfg.facets, sel, cfg.items)
+    setFacetHTML(chipsEl, cfg.facets ? facetBar(cfg.facets, sel, cfg.items, fopen)
       : chipBar(cfg.filters.map(([v, label, pass]) => [v, label, cfg.items.filter(pass).length]), filter));
-    chipsEl.querySelectorAll('.chips').forEach((c, i) => { if (rows[i]) c.scrollLeft = rows[i]; });
   };
   const render = () => {
     if (toolsEl) setHTML(toolsEl, sortButton(cfg.sorts, sortOf(cfg.sortKey, cfg.sorts)));
@@ -104,11 +103,12 @@ function openFilterPicker(cfg) {
     if (e.target.name === 'q') { q = e.target.value; e.target.closest('.search').classList.toggle('has', !!q); render(); }
   });
   ctl.body.addEventListener('click', async (e) => {
-    const fchip = e.target.closest('[data-facet]');
-    if (fchip && cfg.facets) { sel = toggleFacet(cfg.facets, sel, fchip.dataset.facet, fchip.dataset.chip); keepChipPlace(chipsEl, fchip, renderChips); render(); return; }
+    if (cfg.facets) {
+      const r = facetTap(e.target, cfg.facets, sel, fopen);
+      if (r.handled) { sel = r.sel; fopen = r.open; renderChips(); if (r.changed) render(); return; }
+    }
     const chip = e.target.closest('[data-chip]');
     if (chip) { filter = chip.dataset.chip; renderChips(); render(); return; }
-    if (e.target.closest('[data-act="clear-facets"]')) { sel = {}; renderChips(); render(); return; }
     if (e.target.closest('[data-act="sort"]') && cfg.sorts) { if (await chooseSort(cfg.sortKey, cfg.sorts)) render(); return; }
     const pick = e.target.closest('[data-pick]');
     if (pick) { ctl.close(pick.dataset.pick); return; }
@@ -135,7 +135,7 @@ export function openPlacePicker(selectedId, { title = 'Escolher local' } = {}) {
     placeholder: 'Buscar locais',
     items: state.places,
     // mesmos filtros da aba Locais (numa linha, vários ao mesmo tempo)
-    facets: PLACE_FACETS,
+    get facets() { return placeFacets(); }, // mesmos menus da aba Locais (com região e sub-região)
     sorts: PLACE_SORTS,
     sortKey: 'places',
     sortBy: placeComparator,

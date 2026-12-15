@@ -311,7 +311,7 @@ async function scenario(browser, title, prefix, fn) {
   assert(await page.locator('[data-view=tasks] .trow.done').count() === 1, 'abrir "Feitas" mostra a feita');
   await shot('3-todo-done');
   // filtro Feitas e ★
-  await page.locator('[data-view=tasks] [data-facet=fav]').click(); await wait(300);
+  await page.locator('[data-view=tasks] [data-fdrop=fav]').click(); await wait(300); // botão de uma opção só: liga direto
   assert(await page.locator('[data-view=tasks] .trow').count() === 1, '★ Favoritas: 1');
   await page.locator('[data-view=tasks] [data-act=clear-facets]').click(); await wait(300);
   // recolher Cursos

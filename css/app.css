@@ -1040,3 +1040,35 @@ b { font-weight: 600; }
 .sheet-wrap, .as-wrap, .alert-wrap { isolation: isolate; }
 /* a aba sempre consegue ficar logo abaixo das abas presas no topo (sem pular ao trocar de aba) */
 .pd-pane { min-height: calc(var(--vv-h, 100vh) - 170px); }
+
+/* ---------- v20: filtros como menus (um botão por tipo; a lista abre por cima e aceita vários) ---------- */
+.fwrap { position: relative; }
+.fdrops { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 10px -16px 0; padding: 0 16px 2px; scroll-padding: 16px; }
+.fdrops::-webkit-scrollbar { display: none; }
+.fdrop { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px 0 13px; border-radius: 16px; background: var(--fill2); font-size: 15px; font-weight: 500; white-space: nowrap; transition: background .15s, color .15s; }
+.fdrop.solo { padding: 0 13px; }
+.fdrop small { font-size: 12px; font-weight: 600; color: var(--text2); font-variant-numeric: tabular-nums; }
+.fdrop-chev { opacity: .65; transition: transform .2s; }
+.fdrop.open .fdrop-chev { transform: rotate(180deg); }
+.fdrop.open:not(.on) { background: var(--fill); }
+.fdrop.on { background: var(--text); color: #000; font-weight: 650; }
+.fdrop.on .fdrop-chev { opacity: .8; }
+.fdrop.clear { background: transparent; color: var(--accent); padding: 0 8px 0 4px; gap: 4px; }
+.fmenu { position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% + 8px); display: flex; flex-direction: column; overflow: hidden; border-radius: 16px; background: rgba(44, 44, 46, .98); border: .5px solid rgba(255, 255, 255, .12); box-shadow: 0 20px 50px rgba(0, 0, 0, .7), 0 2px 10px rgba(0, 0, 0, .45); animation: comboIn .16s ease-out; transform-origin: top center; }
+.fmenu-h { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 0; }
+.fmenu-h b { font-size: 16px; font-weight: 700; }
+.fmenu-clear { min-height: 30px; padding: 0 2px; color: var(--accent); font-size: 15px; font-weight: 600; }
+.fmenu-hint { flex: none; padding: 2px 14px 10px; font-size: 12.5px; color: var(--text2); }
+.fmenu-list { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; border-top: .5px solid var(--sep); }
+.fopt { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 0 14px; font-size: 16px; text-align: left; }
+.fopt + .fopt::before { content: ""; position: absolute; top: 0; left: 48px; right: 0; border-top: .5px solid var(--sep); }
+.fopt:active { background: rgba(142, 140, 255, .16); }
+.fopt small { font-size: 13px; font-weight: 600; color: var(--text2); font-variant-numeric: tabular-nums; }
+.fopt.zero { opacity: .45; }
+.fchk { flex: none; width: 22px; height: 22px; border-radius: 11px; display: grid; place-items: center; border: 1.5px solid var(--text3); color: transparent; transition: background .12s, border-color .12s; }
+.fopt.on .fchk { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+.fopt.on { font-weight: 600; }
+.fmenu-empty { padding: 14px; font-size: 14px; color: var(--text2); }
+.fmenu-done { flex: none; height: 48px; border-top: .5px solid var(--sep); color: var(--accent); font-size: 16px; font-weight: 650; }
+.fmenu-done:active { background: rgba(142, 140, 255, .12); }
+.sticky-search .fdrops { margin-top: 10px; }

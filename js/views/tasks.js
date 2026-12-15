@@ -14,9 +14,9 @@ import { DAY, dateKey, dayLabel, fmtDateShort, fmtDayLong, fmtHM } from '../time
 const isLate = (t) => !t.done && !!t.due && daysToDue(t) < 0;
 
 const FACETS = [
-  { id: 'status', mode: 'any', options: [['pending', 'Pendentes', (t) => !t.done], ['done', 'Feitas', (t) => !!t.done]] },
-  { id: 'fav', mode: 'all', options: [['fav', '★ Favoritas', (t) => !!t.favorite]] },
-  { id: 'due', mode: 'any', options: [['due', 'Com prazo', (t) => !!t.due], ['late', 'Atrasadas', isLate]] },
+  { id: 'status', label: 'Status', mode: 'any', options: [['pending', 'Pendentes', (t) => !t.done], ['done', 'Feitas', (t) => !!t.done]] },
+  { id: 'fav', label: 'Favoritas', mode: 'all', options: [['fav', '★ Favoritas', (t) => !!t.favorite]] },
+  { id: 'due', label: 'Prazo', mode: 'any', options: [['due', 'Com prazo', (t) => !!t.due], ['late', 'Atrasadas', isLate]] },
 ];
 
 const SORTS = [

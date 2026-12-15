@@ -162,7 +162,9 @@ const day = (offset) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDat
   await afazeres();
   const without = await todosV().locator('.occ-row .row-title').allInnerTexts();
   assert(!without.includes('Trabalho') && without.includes('Terapia'), 'depois de ligar, o trabalho sai de Afazeres (a terapia continua)');
-  await todosV().locator('[data-chip=commitment]').click(); await wait(250);
+  await todosV().locator('.fdrop[data-fdrop=kind]').click(); await wait(250); // v20: filtros em menus
+  await todosV().locator('.fmenu [data-chip=commitment]').click(); await wait(250);
+  await todosV().locator('[data-fclose]').click(); await wait(200);
   const onlyC = [...new Set(await todosV().locator('.occ-row .row-title').allInnerTexts())];
   assert(J(onlyC) === J(['Terapia']), 'filtro "Compromissos"');
   await todosV().locator('[data-act=clear-facets]').click(); await wait(200);

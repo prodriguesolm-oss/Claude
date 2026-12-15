@@ -108,9 +108,10 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   tl = await page.locator('[data-view=agenda] .tl').boundingBox();
   await page.touchscreen.tap(tl.x + 200, tl.y + 17 * 60 + 5); await wait(500); // 17:00
   await asBtn('Local (visita)').click(); await wait(500);
-  assert(await sheet().locator('[data-chip=aventura]').count() === 1 && await sheet().locator('[data-chip=date]').count() === 1, 'escolha de local tem os filtros (classificação, ♥ Date, visitados…)');
+  const ftoggle = async (scope, v) => { const b = scope.locator(`.fdrop[data-opts~="${v}"]`); if ((await b.getAttribute('class')).includes('solo')) { await b.click(); } else { await b.click(); await page.waitForTimeout(200); await scope.locator(`.fmenu [data-chip="${v}"]`).click(); await page.waitForTimeout(150); await scope.locator('[data-fclose]').click(); } await page.waitForTimeout(200); };
+  assert(await sheet().locator('.fdrop[data-opts~="aventura"]').count() === 1 && await sheet().locator('.fdrop[data-opts~="date"]').count() === 1, 'escolha de local tem os filtros (categoria, ♥ Date, visitados…)');
   assert(await sheet().locator('[data-pick]').count() === 6, 'mostra todos os 6 locais');
-  await sheet().locator('[data-chip=aventura]').click(); await wait(200);
+  await ftoggle(sheet(), 'aventura');
   const aventuras = await sheet().locator('[data-pick] .row-title').allTextContents();
   assert(JSON.stringify(aventuras) === JSON.stringify(['Mirante Dona Marta', 'Trilha Pedra Bonita']), `filtro Aventura: ${aventuras.join(', ')}`);
   await shot('02-filtro-aventura');
@@ -139,7 +140,7 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   assert(await page.locator('.sheet-wrap.open').count() === 0, 'e não abre a ficha do item');
   await shot('03-planob-pergunta');
   await asBtn('Opção B: Local').click(); await wait(500);
-  await sheet().locator('[data-chip=cultura]').click(); await wait(200);
+  await ftoggle(sheet(), 'cultura');
   await sheet().locator('[data-pick]', { hasText: 'Biblioteca Nacional' }).click(); await wait(500);
   assert((await sheet().locator('.sheet-title').innerText()) === 'Plano B: local' && (await sheet().locator('input[name=vTime]').inputValue()) === '17:00', 'formulário do Plano B já no mesmo horário');
   await save();
@@ -329,8 +330,8 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   assert(reuniaoStatus === 'done', 'aparece como feito na agenda');
   assert(await S((s) => s.history.filter((h) => h.kind === 'commitment').length) === 0, 'nenhum compromisso no Histórico (inclusive o registro antigo foi limpo)');
   await page.click('.tab[data-tab="history"]'); await wait(400);
-  const chips = await page.locator('[data-view=history] [data-chip]').allInnerTexts();
-  assert(!chips.some((c) => /Compromissos/.test(c)), `aba Histórico sem filtro de compromissos (${chips.map((c) => c.replace(/\n/g, ' ')).join(' | ')})`);
+  const chips = await page.locator('[data-view=history] .fdrop').evaluateAll((bs) => bs.map((b) => b.dataset.opts)); // opções de cada menu
+  assert(!chips.some((c) => /commitment/.test(c)), `aba Histórico sem filtro de compromissos (${chips.join(' | ')})`);
   const statsTxt = await page.locator('[data-view=history] .stats').innerText();
   assert(!/compromisso|avulso|date/i.test(statsTxt) && /locais visitados/.test(statsTxt) && /eventos feitos/.test(statsTxt) && /total/.test(statsTxt), 'contadores: locais, eventos e total');
   assert(!(await page.locator('[data-view=history]').innerText()).includes('Reunião única'), 'a reunião não aparece no Histórico');

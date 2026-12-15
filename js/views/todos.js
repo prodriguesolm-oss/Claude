@@ -46,8 +46,8 @@ export function todoOccs(now = Date.now()) {
 }
 
 const KIND_FACETS = [
-  { id: 'status', mode: 'any', options: [['pending', 'Pendentes', (o) => o.status !== 'done' && o.status !== 'missed'], ['done', 'Feitos', (o) => o.status === 'done']] },
-  { id: 'kind', mode: 'any', options: [['visit', 'Locais', (o) => o.kind === 'visit'], ['event', 'Eventos', (o) => o.kind === 'event'], ['commitment', 'Compromissos', (o) => o.kind === 'commitment'], ['item', 'Avulsos', (o) => o.kind === 'item']] },
+  { id: 'status', label: 'Status', mode: 'any', options: [['pending', 'Pendentes', (o) => o.status !== 'done' && o.status !== 'missed'], ['done', 'Feitos', (o) => o.status === 'done']] },
+  { id: 'kind', label: 'Tipo', mode: 'any', options: [['visit', 'Locais', (o) => o.kind === 'visit'], ['event', 'Eventos', (o) => o.kind === 'event'], ['commitment', 'Compromissos', (o) => o.kind === 'commitment'], ['item', 'Avulsos', (o) => o.kind === 'item']] },
 ];
 
 const TODO_SORTS = [

@@ -131,17 +131,19 @@ borda mostra que tem mais).
     Tocar numa foto: ver, deslizar para as outras, **Definir como principal** ou excluir.
   - **Notas**: notas de visita (o que pedir, com quem foi, dicas), cada uma com a data em que foi criada (e editada).
 
-### Filtros e ordenação (Locais, Eventos, escolha de local, Histórico e Afazeres)
-- Os filtros ficam **numa linha só** e dá para **ligar vários ao mesmo tempo**; tocar de novo num filtro tira só
-  ele, e **Limpar** (no começo da linha) tira todos. Como eles se combinam:
-  - filtros de tipos diferentes se somam — ex.: *Cultura* + *★ Favoritos* = favoritos de cultura;
-  - *★ Favoritos* + *♥ Date* = só o que é favorito **e** date;
-  - duas categorias (ex.: *Cultura* + *Aventura*) mostram as duas; o mesmo vale para *Visitados* + *Não visitados*
-    (e, no Histórico, *Locais* + *Eventos*).
-  - Locais (e a escolha de local ao agendar) e Eventos: *Não visitados*, *Visitados* · *★ Favoritos*, *♥ Date* · categorias
-    (em eventos, "visitado" = feito).
-  - Histórico: *Locais*, *Eventos* · *★ Favoritos*, *♥ Date* · categorias.
-  - O número em cada filtro já diz quantos sobram se você tocar nele.
+### Filtros e ordenação (Locais, Eventos, escolha de local, Histórico, Afazeres, To do e Notas)
+- Os filtros são **menus**: uma linha com **um botão por tipo** de filtro. Tocar no botão abre a lista daquele tipo
+  **por cima** da tela (não empurra nada), onde dá para **marcar vários**; **Pronto** ou tocar fora fecha. O botão mostra
+  o que está ligado (ex.: "Cultura", ou "Categoria · 2"); **Limpar** no menu tira só aquele tipo, e **Limpar** no começo
+  da linha tira todos. Tipo com uma opção só (ex.: *★ Favoritas* no To do) liga e desliga direto.
+  - Locais (e a escolha de local ao agendar) e Eventos: **Status** (não visitados / visitados), **Favorito/Date**,
+    **Categoria**, **Região** e **Sub-região** (em eventos, a região é a do local do evento; "visitado" = feito).
+  - Histórico: **Tipo** (locais / eventos), **Favorito/Date**, **Categoria**, **Região**, **Sub-região**.
+  - Região e Sub-região só aparecem se houver regiões cadastradas; "Sem região" acha os locais que faltam preencher.
+    Escolhida uma região, o menu de sub-regiões mostra só as dela.
+  - Como se combinam: tipos diferentes se somam (*Cultura* + *Zona Sul* = cultura na Zona Sul); opções do mesmo tipo
+    valem qualquer uma (*Cultura* + *Aventura* = as duas); em **Favorito/Date**, marcar os dois = só o que é os dois.
+  - O número de cada opção já diz quantos sobram se você marcar ela.
 - O botão **⇅** no canto de cima ordena a lista. A escolha vale enquanto o app está aberto (trocar de aba mantém);
   ao abrir o app de novo, cada lista volta à ordem padrão:
   - Locais: **padrão = Não visitados, depois Visitados**; ou nome (A–Z), adicionados recentemente / há mais tempo,
@@ -236,6 +238,7 @@ node tests/explore-todos.cjs     # Explorar, Afazeres, Histórico (ⓘ), ✓ em 
 node tests/summary.cjs           # Resumo, "Incluir no resumo" com o mesmo nome, fotos, barra de abas
 node tests/v18.cjs               # Dia | Afazeres, regiões, ficha do local (visitas, fotos, notas), To do, Notas
 node tests/v19.cjs               # ficha do local redesenhada e cadastro (lista de regiões flutuante)
+node tests/v20.cjs               # filtros em menus, com região e sub-região
 ```
 
 Estrutura:

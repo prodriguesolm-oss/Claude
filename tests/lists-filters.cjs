@@ -30,6 +30,19 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   const view = (id) => page.locator(`[data-view=${id}]`);
   const chip = (id, v) => view(id).locator(`[data-chip="${v}"]`);
   const chipN = async (id, v) => Number(await chip(id, v).locator('small').innerText());
+  // v20: filtros em menus — um botão por tipo; o menu abre por cima e aceita vários
+  const pill = (scope, v) => scope.locator(`.fdrop[data-opts~="${v}"]`);
+  async function withMenu(scope, v, fn) {
+    const b = pill(scope, v);
+    if ((await b.getAttribute('class')).includes('solo')) return fn(null);
+    if (!(await b.getAttribute('class')).includes('open')) { await b.click(); await wait(200); }
+    const r = await fn(scope.locator(`.fmenu [data-chip="${v}"]`));
+    if (await scope.locator('[data-fclose]').count()) { await scope.locator('[data-fclose]').click(); await wait(150); }
+    return r;
+  }
+  const ftoggle = (scope, v) => withMenu(scope, v, async (opt) => { if (opt) await opt.click(); else await pill(scope, v).click(); await wait(200); });
+  const fcount = (scope, v) => withMenu(scope, v, async (opt) => Number(await (opt || pill(scope, v)).locator('small').innerText()));
+  const fIsOn = (scope, v) => withMenu(scope, v, async (opt) => (await (opt || pill(scope, v)).getAttribute('class')).includes(' on'));
   const placeNames = () => view('places').locator('.row .row-title').allInnerTexts();
   const histTitles = () => view('history').locator('.hrow .row-title').allInnerTexts();
   const asBtn = (text) => page.locator('.as-wrap.open .as-btn', { hasText: text });
@@ -65,47 +78,43 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   // ---------- 1) Locais: filtros numa linha só, vários ao mesmo tempo ----------
   console.log('Locais — filtros');
   await tab('places');
-  assert(await view('places').locator('.facets').count() === 1 && await view('places').locator('.facets [data-facet]').count() === 8, 'uma linha só com os 8 filtros');
+  assert(J(await view('places').locator('.fdrop').allInnerTexts()) === J(['Status', 'Favorito/Date', 'Categoria']), 'um botão por tipo de filtro (sem regiões cadastradas: Status, Favorito/Date, Categoria)');
   const counts = {};
-  for (const v of ['todo', 'visited', 'fav', 'date', 'cultura', 'aventura', 'bares', 'outros']) counts[v] = await chipN('places', v);
+  for (const v of ['todo', 'visited', 'fav', 'date', 'cultura', 'aventura', 'bares', 'outros']) counts[v] = await fcount(view('places'), v);
   // visitados: trilha e bar (marcados) + theatro e museu (o evento e a visita já passaram → automático)
   assert(J(counts) === J({ todo: 3, visited: 4, fav: 4, date: 3, cultura: 2, aventura: 2, bares: 2, outros: 1 }), `contagens ${J(counts)}`);
-  await chip('places', 'todo').click(); await wait(200);
+  await ftoggle(view('places'), 'todo');
   assert(J(await placeNames()) === J(['Confeitaria Colombo', 'Feira da Glória', 'Mirante Dona Marta']), 'Não visitados');
   assert((await view('places').locator('.seg2-btn.on small').innerText()) === '3 de 7', 'contador "3 de 7" no alternador Locais | Eventos');
-  assert(await chipN('places', 'fav') === 2 && await chipN('places', 'date') === 1, 'contagens dos outros filtros já consideram "não visitados"');
+  assert(await fcount(view('places'), 'fav') === 2 && await fcount(view('places'), 'date') === 1, 'contagens dos outros filtros já consideram "não visitados"');
   assert(await view('places').locator('.facets > :first-child').getAttribute('data-act') === 'clear-facets', '"Limpar" aparece no começo da linha');
-  await chip('places', 'visited').click(); await wait(200);
-  const bothOn = (await chip('places', 'todo').getAttribute('class')).includes(' on') && (await chip('places', 'visited').getAttribute('class')).includes(' on');
+  await ftoggle(view('places'), 'visited');
+  const bothOn = (await fIsOn(view('places'), 'todo')) && (await fIsOn(view('places'), 'visited'));
   assert(bothOn && (await placeNames()).length === 7, 'Visitados + Não visitados: os dois ficam ligados (mostra os dois)');
-  await chip('places', 'todo').click(); await wait(200);
+  await ftoggle(view('places'), 'todo');
   assert(J(await placeNames()) === J(['Bar Astor', 'Museu do Amanhã', 'Theatro Municipal', 'Trilha Pedra Bonita']), 'tocar de novo tira só aquele (fica Visitados)');
-  await chip('places', 'visited').click(); await wait(200);
+  await ftoggle(view('places'), 'visited');
   assert((await placeNames()).length === 7, 'sem filtros: todos');
-  await chip('places', 'fav').click(); await wait(200);
+  await ftoggle(view('places'), 'fav');
   assert(J(await placeNames()) === J(['Confeitaria Colombo', 'Mirante Dona Marta', 'Theatro Municipal', 'Trilha Pedra Bonita']), '★ Favoritos');
-  await chip('places', 'date').click(); await wait(200);
+  await ftoggle(view('places'), 'date');
   assert(J(await placeNames()) === J(['Mirante Dona Marta', 'Theatro Municipal']), '+ ♥ Date: só os que são favorito E date');
   await shot('01-locais-dois-filtros');
-  await chip('places', 'aventura').click(); await wait(200);
+  await ftoggle(view('places'), 'aventura');
   assert(J(await placeNames()) === J(['Mirante Dona Marta']), '+ Aventura');
-  await chip('places', 'cultura').click(); await wait(200);
-  const twoCats = (await chip('places', 'aventura').getAttribute('class')).includes(' on') && (await chip('places', 'cultura').getAttribute('class')).includes(' on');
+  await ftoggle(view('places'), 'cultura');
+  const twoCats = (await fIsOn(view('places'), 'aventura')) && (await fIsOn(view('places'), 'cultura'));
   assert(twoCats && J(await placeNames()) === J(['Mirante Dona Marta', 'Theatro Municipal']), '+ Cultura: as duas categorias ficam ligadas (aventura ou cultura)');
   await shot('01b-locais-quatro-filtros');
-  await chip('places', 'aventura').click(); await wait(200);
+  await ftoggle(view('places'), 'aventura');
   assert(J(await placeNames()) === J(['Theatro Municipal']), 'tirar a Aventura deixa os outros filtros como estavam');
-  await chip('places', 'visited').click(); await wait(200);
+  await ftoggle(view('places'), 'visited');
   assert(J(await placeNames()) === J(['Theatro Municipal']), '+ Visitados: visitado E favorito E date E cultura');
-  // o chip tocado não "pula" de lugar quando o "Limpar" entra ou sai no começo da linha
   await view('places').locator('[data-act=clear-facets]').click(); await wait(200);
-  await view('places').locator('.facets').evaluate((el) => { el.scrollLeft = el.scrollWidth; }); await wait(150);
-  const xBefore = (await chip('places', 'outros').boundingBox()).x;
-  await chip('places', 'outros').click(); await wait(250);
-  const xAfter = (await chip('places', 'outros').boundingBox()).x;
-  assert(Math.abs(xAfter - xBefore) < 3 && J(await placeNames()) === J(['Feira da Glória']), `o chip tocado fica no lugar (${Math.round(xBefore)} → ${Math.round(xAfter)})`);
+  await ftoggle(view('places'), 'outros');
+  assert(J(await placeNames()) === J(['Feira da Glória']) && /Outros/.test(await pill(view('places'), 'outros').innerText()), 'o botão mostra o filtro ligado ("Outros")');
   await view('places').locator('[data-act=clear-facets]').click(); await wait(200);
-  assert((await placeNames()).length === 7 && await view('places').locator('.facets .chip.on').count() === 0, '"Limpar" tira todos os filtros');
+  assert((await placeNames()).length === 7 && await view('places').locator('.fdrop.on').count() === 0, '"Limpar" tira todos os filtros');
 
   // ---------- 2) Locais: ordenar ----------
   console.log('Locais — ordenar');
@@ -130,10 +139,10 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await asBtn('Por categoria').click(); await wait(500);
   const secs = await view('places').locator('.sec-h span').allTextContents();
   assert(J(secs) === J(['Cultura', 'Aventura', 'Bares e restaurantes', 'Outros']), `Por categoria: blocos ${J(secs)}`);
-  await chip('places', 'date').click(); await wait(200);
+  await ftoggle(view('places'), 'date');
   assert(J(await view('places').locator('.sec-h span').allTextContents()) === J(['Cultura', 'Aventura', 'Bares e restaurantes']), 'filtro + ordem juntos (♥ Date por categoria)');
   await shot('03-por-categoria');
-  await chip('places', 'date').click(); await wait(200);
+  await ftoggle(view('places'), 'date');
   await view('places').locator('.sort-btn').click(); await wait(400);
   await asBtn('Nome (A–Z)').click(); await wait(500);
 
@@ -142,16 +151,16 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await tab('agenda');
   await view('agenda').locator('.fab').click(); await wait(400);
   await asBtn('Local (visita)').click(); await wait(500);
-  assert(await sheet().locator('.facets [data-facet]').count() === 8 && await sheet().locator('.sort-btn').count() === 1, 'a escolha tem os mesmos filtros (numa linha) e o botão de ordenar');
-  await sheet().locator('[data-chip=fav]').click(); await wait(150);
-  await sheet().locator('[data-chip=date]').click(); await wait(150);
+  assert(await sheet().locator('.fdrop[data-fdrop]').count() === 3 && await sheet().locator('.sort-btn').count() === 1, 'a escolha tem os mesmos filtros (em menus) e o botão de ordenar');
+  await ftoggle(sheet(), 'fav');
+  await ftoggle(sheet(), 'date');
   let picks = await sheet().locator('[data-pick] .row-title').allInnerTexts();
   assert(J(picks) === J(['Mirante Dona Marta', 'Theatro Municipal']), `★ Favoritos E ♥ Date (${picks})`);
-  await sheet().locator('[data-chip=todo]').click(); await wait(150);
+  await ftoggle(sheet(), 'todo');
   picks = await sheet().locator('[data-pick] .row-title').allInnerTexts();
   assert(J(picks) === J(['Mirante Dona Marta']), '+ Não visitados');
-  await sheet().locator('[data-chip=todo]').click(); await wait(150);
-  await sheet().locator('[data-chip=aventura]').click(); await wait(150);
+  await ftoggle(sheet(), 'todo');
+  await ftoggle(sheet(), 'aventura');
   picks = await sheet().locator('[data-pick] .row-title').allInnerTexts();
   assert(J(picks) === J(['Mirante Dona Marta']), '+ Aventura');
   await shot('04-escolha-local');
@@ -170,27 +179,27 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   assert(await view('history').locator('.hrow', { hasText: 'Museu' }).locator('.thumb.ph').count() === 1, 'local sem foto mostra as iniciais, como na aba Locais');
   assert(J(titles) === J(['Trilha Pedra Bonita', 'Orquestra Sinfônica', 'Museu do Amanhã', 'Bar Astor']) || J(titles) === J(['Trilha Pedra Bonita', 'Museu do Amanhã', 'Orquestra Sinfônica', 'Bar Astor']), 'ordem padrão: mais recentes primeiro');
   await shot('05-historico');
-  assert(await view('history').locator('.facets').count() === 1 && await view('history').locator('.facets [data-facet]').count() === 8, 'uma linha de filtros: tipo · ★/♥ · categorias');
+  assert(J(await view('history').locator('.fdrop').allInnerTexts()) === J(['Tipo', 'Favorito/Date', 'Categoria']), 'filtros em menus: Tipo · Favorito/Date · Categoria');
   const hc = {};
-  for (const v of ['place', 'event', 'fav', 'date', 'cultura', 'aventura', 'bares']) hc[v] = await chipN('history', v);
+  for (const v of ['place', 'event', 'fav', 'date', 'cultura', 'aventura', 'bares']) hc[v] = await fcount(view('history'), v);
   assert(J(hc) === J({ place: 3, event: 1, fav: 1, date: 1, cultura: 2, aventura: 1, bares: 1 }), `contagens ${J(hc)}`);
-  await chip('history', 'event').click(); await wait(200);
+  await ftoggle(view('history'), 'event');
   assert(J(await histTitles()) === J(['Orquestra Sinfônica']), 'só Eventos');
-  await chip('history', 'event').click(); await wait(200);
-  await chip('history', 'cultura').click(); await wait(200);
+  await ftoggle(view('history'), 'event');
+  await ftoggle(view('history'), 'cultura');
   titles = await histTitles();
   assert(titles.length === 2 && titles.includes('Orquestra Sinfônica') && titles.includes('Museu do Amanhã'), 'Cultura: a orquestra (pelo local) e o museu');
-  await chip('history', 'aventura').click(); await wait(200);
+  await ftoggle(view('history'), 'aventura');
   titles = await histTitles();
   assert(titles.length === 3 && titles.includes('Trilha Pedra Bonita'), 'Cultura + Aventura: as duas ficam ligadas');
-  await chip('history', 'event').click(); await wait(200);
+  await ftoggle(view('history'), 'event');
   assert(J(await histTitles()) === J(['Orquestra Sinfônica']), '+ Eventos: eventos de cultura ou aventura');
-  await chip('history', 'event').click(); await wait(200);
-  await chip('history', 'aventura').click(); await wait(200);
-  await chip('history', 'cultura').click(); await wait(200);
-  await chip('history', 'date').click(); await wait(200);
+  await ftoggle(view('history'), 'event');
+  await ftoggle(view('history'), 'aventura');
+  await ftoggle(view('history'), 'cultura');
+  await ftoggle(view('history'), 'date');
   assert(J(await histTitles()) === J(['Bar Astor']), '♥ Date');
-  await chip('history', 'date').click(); await wait(200);
+  await ftoggle(view('history'), 'date');
   await view('history').locator('.sort-btn').click(); await wait(400);
   await asBtn('Mais antigos').click(); await wait(500);
   titles = await histTitles();

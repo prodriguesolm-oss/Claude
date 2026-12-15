@@ -25,8 +25,8 @@ const SUGGESTED = ['Diário', 'Filosofia', 'Trabalho', 'Vida pessoal'];
 function noteFacets() {
   const cats = catsOf(state, 'note');
   return [
-    { id: 'cat', mode: 'any', options: [...cats.map((c) => [c.id, c.name, (n) => n.catId === c.id]), ['none', 'Sem categoria', (n) => !n.catId || !cats.some((c) => c.id === n.catId)]] },
-    { id: 'ph', mode: 'all', options: [['ph', 'Com fotos', (n) => (n.photoIds || []).length > 0]] },
+    { id: 'cat', label: 'Categoria', mode: 'any', options: [...cats.map((c) => [c.id, c.name, (n) => n.catId === c.id]), ['none', 'Sem categoria', (n) => !n.catId || !cats.some((c) => c.id === n.catId)]] },
+    { id: 'ph', label: 'Com fotos', mode: 'all', options: [['ph', 'Com fotos', (n) => (n.photoIds || []).length > 0]] },
   ];
 }
 
