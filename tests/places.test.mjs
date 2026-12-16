@@ -106,3 +106,38 @@ test('Notas: título (ou 1ª linha), trecho e ordenação', () => {
   assert.deepEqual(sortNotes([a, b], 'title').map((x) => x.id), ['b', 'a']);
   assert.equal(noteTitle({ title: '', body: '' }), 'Nota sem título');
 });
+
+test('subtarefas: soltas, em etapas, travas e tarefa principal', async () => {
+  const { subtasksOf, progressOf, nextStep, blockerOf, effectiveDue, doneChanges, isTopTask } = await import('../js/tasks.js');
+  const st = { tasks: [
+    { id: 'o', title: 'Óculos de grau', steps: true },
+    { id: 'c', title: 'Compra dos óculos', parentId: 'o', order: 1, due: '2027-02-01' },
+    { id: 'e', title: 'Exame de grau', parentId: 'o', order: 0, due: '2027-01-10' },
+    { id: 'l', title: 'Lista solta' },
+    { id: 'l1', title: 'a', parentId: 'l', order: 0 },
+    { id: 'l2', title: 'b', parentId: 'l', order: 1 },
+  ] };
+  assert.deepEqual(subtasksOf(st, 'o').map((s) => s.id), ['e', 'c']);
+  assert.equal(isTopTask(st.tasks[0]), true);
+  assert.equal(isTopTask(st.tasks[1]), false);
+  assert.equal(nextStep(subtasksOf(st, 'o')).id, 'e');
+  assert.equal(blockerOf(st.tasks[0], subtasksOf(st, 'o'), 'c').id, 'e'); // compra depende do exame
+  assert.equal(blockerOf(st.tasks[3], subtasksOf(st, 'l'), 'l2'), null); // soltas: sem trava
+  assert.equal(effectiveDue(st.tasks[0], subtasksOf(st, 'o')), '2027-01-10');
+  // marcar a compra antes do exame: travado
+  assert.equal(doneChanges(st, 'c', true).blocked.id, 'e');
+  // exame feito: a compra destrava; feita a compra, a principal fica feita
+  st.tasks.find((t) => t.id === 'e').done = true;
+  assert.equal(doneChanges(st, 'c', true).blocked, null);
+  assert.deepEqual(doneChanges(st, 'c', true).changes, [{ id: 'c', done: true }, { id: 'o', done: true }]);
+  assert.deepEqual(progressOf(subtasksOf(st, 'o')), { done: 1, total: 2 });
+  // em etapas: desmarcar o exame com a compra feita desmarca a compra e reabre a principal
+  st.tasks.find((t) => t.id === 'c').done = true;
+  st.tasks.find((t) => t.id === 'o').done = true;
+  const un = doneChanges(st, 'e', false);
+  assert.deepEqual(un.changes, [{ id: 'e', done: false }, { id: 'c', done: false }, { id: 'o', done: false }]);
+  assert.deepEqual(un.extra.map((s) => s.id), ['c']);
+  // marcar a principal marca as subtarefas que faltam
+  const all = doneChanges(st, 'l', true);
+  assert.deepEqual(all.changes, [{ id: 'l', done: true }, { id: 'l1', done: true }, { id: 'l2', done: true }]);
+});

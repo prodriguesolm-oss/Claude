@@ -1072,3 +1072,32 @@ b { font-weight: 600; }
 .fmenu-done { flex: none; height: 48px; border-top: .5px solid var(--sep); color: var(--accent); font-size: 16px; font-weight: 650; }
 .fmenu-done:active { background: rgba(142, 140, 255, .12); }
 .sticky-search .fdrops { margin-top: 10px; }
+
+/* ---------- v21: subtarefas e etapas no To do ---------- */
+.tprog { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 7px; border-radius: 10px; font-size: 12px; font-weight: 700; color: var(--accent); background: rgba(142, 140, 255, .15); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tprog.full { color: var(--green); background: rgba(48, 209, 88, .15); }
+.tnext { font-size: 13px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tsub-tg { flex: none; width: 34px; height: 34px; margin-right: -4px; border-radius: 17px; display: grid; place-items: center; color: var(--text3); transition: transform .2s; }
+.tsub-tg.open { transform: rotate(180deg); color: var(--accent); }
+.tsubs { position: relative; margin: -2px 0 4px; padding: 0 0 4px 34px; }
+.tsubs::before { content: ""; position: absolute; left: 27px; top: 0; bottom: 26px; width: 2px; border-radius: 1px; background: var(--fill2); }
+.tsubs.steps::before { background: rgba(142, 140, 255, .28); }
+.trow.tsub { min-height: 48px; padding-left: 0; }
+.trow.tsub::before { left: 44px !important; }
+.trow.tsub .tchk { width: 40px; height: 40px; }
+.trow.tsub .tchk .i { width: 22px; height: 22px; }
+.trow.tsub .row-title { font-size: 15.5px; font-weight: 500; }
+.trow.tsub.locked .row-title { color: var(--text2); }
+.trow.tsub.locked .tchk { color: var(--text3); }
+.tstep { width: 22px; height: 22px; border-radius: 11px; display: grid; place-items: center; border: 1.8px solid var(--accent); color: var(--accent); font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.tstep.sm { width: 20px; height: 20px; font-size: 11px; }
+.tlock { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; color: var(--text3); }
+.tsub-add { display: inline-flex; align-items: center; gap: 5px; min-height: 38px; padding: 0 10px 0 8px; font-size: 14px; font-weight: 600; color: var(--accent); }
+.tsf-row { gap: 8px; padding-right: 6px; }
+.tsf-mark { flex: none; width: 24px; display: grid; place-items: center; }
+.cell.tsf-row input.tsf-in { flex: 1; min-width: 0; text-align: left; padding: 12px 0; font-size: 16px; }
+.tsf-row.done input.tsf-in { color: var(--text2); text-decoration: line-through; }
+.tsf-x { flex: none; width: 32px; height: 32px; border-radius: 16px; display: grid; place-items: center; color: var(--text3); }
+.tsf-x:active { color: var(--red); }
+.tsf-parent { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 2px 6px 14px; font-size: 14px; color: var(--text2); }
+.tsf-parent b { color: var(--text); }

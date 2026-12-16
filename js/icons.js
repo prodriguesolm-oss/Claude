@@ -20,6 +20,8 @@ const P = {
   camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   xCircle: '<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path class="inner" d="m15 9-6 6M9 9l6 6"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+  steps: '<path d="M4 6h3M4 12h3M4 18h3"/><path d="M10 6h10M12 12h8M14 18h6"/>',
   clock: '<circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.5 2"/>',
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/>',
   map: '<path d="M9 3.5 3.6 5.6a1 1 0 0 0-.6.9v13a.6.6 0 0 0 .8.6L9 18l6 2.5 5.4-2.1a1 1 0 0 0 .6-.9v-13a.6.6 0 0 0-.8-.6L15 6 9 3.5Z"/><path d="M9 3.5V18M15 6v14.5"/>',

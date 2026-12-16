@@ -8,6 +8,7 @@ import { sameNameCommitments } from './summary.js';
 import { placeArea } from './places.js';
 import { uid, norm } from './util.js';
 import { thumbFromDataURL } from './photo.js';
+import { doneChanges, subtasksOf } from './tasks.js';
 
 export const DEFAULT_SETTINGS = {
   // 'ask' (pergunta, com prévia de cada opção) | 'cascade' (adiar o que vem depois, no mesmo dia)
@@ -502,18 +503,76 @@ export async function saveTask(input) {
     title: String(input.title ?? prev?.title ?? '').trim(),
     id: prev?.id || input.id || uid(), createdAt: prev?.createdAt || now, updatedAt: now,
   };
-  await commit([put('tasks', t)]);
+  const ops = [put('tasks', t)];
+  // trocou a tarefa de categoria: as subtarefas vão junto
+  if (prev && prev.catId !== t.catId) for (const s of subtasksOf(state, t.id)) ops.push(put('tasks', { ...s, catId: t.catId, updatedAt: now }));
+  await commit(ops);
   return t;
 }
 
-export async function setTaskDone(id, done) {
-  const t = state.tasks.find((x) => x.id === id);
-  if (!t) return;
+/** grava várias marcações de feito / não feito de uma vez (um passo só no desfazer) */
+export async function applyTaskChanges(changes) {
   const now = Date.now();
-  await commit([put('tasks', { ...t, done: !!done, doneAt: done ? now : null, updatedAt: now })]);
+  const ops = [];
+  for (const { id, done } of changes) {
+    const t = state.tasks.find((x) => x.id === id);
+    if (t && !!t.done !== !!done) ops.push(put('tasks', { ...t, done: !!done, doneAt: done ? now : null, updatedAt: now }));
+  }
+  if (ops.length) await commit(ops);
 }
 
-export async function deleteTask(id) { await commit([del('tasks', id)]); }
+/**
+ * Marca ou desmarca seguindo as regras das subtarefas/etapas (ver tasks.js → doneChanges).
+ * Devolve { blocked } se a etapa ainda depende de uma anterior (nada muda).
+ */
+export async function setTaskDone(id, done) {
+  const r = doneChanges(state, id, !!done);
+  if (r.blocked) return { blocked: r.blocked };
+  await applyTaskChanges(r.changes);
+  return { blocked: null };
+}
+
+/**
+ * Salva a tarefa e as subtarefas dela de uma vez. subs: [{ id?, title }] na ordem; as que saíram da lista
+ * são excluídas. steps: true = em etapas (uma depois da outra).
+ */
+export async function saveTaskTree(input, subs, steps) {
+  const now = Date.now();
+  const prev = input.id ? state.tasks.find((t) => t.id === input.id) : null;
+  const t = {
+    done: false, doneAt: null, favorite: false, notes: '', due: null,
+    ...prev, ...input, steps: !!steps && subs.length > 0,
+    title: String(input.title ?? prev?.title ?? '').trim(),
+    id: prev?.id || input.id || uid(), createdAt: prev?.createdAt || now, updatedAt: now,
+  };
+  const ops = [put('tasks', t)];
+  const keep = new Set();
+  subs.forEach((x, i) => {
+    const old = x.id ? state.tasks.find((k) => k.id === x.id) : null;
+    const s = {
+      done: false, doneAt: null, favorite: false, notes: '', due: null,
+      ...old, title: String(x.title || '').trim(), parentId: t.id, catId: t.catId, order: i,
+      id: old?.id || uid(), createdAt: old?.createdAt || now + i, updatedAt: now,
+    };
+    keep.add(s.id);
+    ops.push(put('tasks', s));
+  });
+  for (const old of subtasksOf(state, t.id)) if (!keep.has(old.id)) ops.push(del('tasks', old.id));
+  await commit(ops);
+  return t;
+}
+
+/** abrir/fechar as subtarefas de uma tarefa na lista (só aparência: não entra no desfazer) */
+export async function setTaskCollapsed(id, collapsed) {
+  const t = state.tasks.find((x) => x.id === id);
+  if (!t || !!t.subCollapsed === !!collapsed) return;
+  await commit([put('tasks', { ...t, subCollapsed: !!collapsed })], { record: false });
+}
+
+/** exclui a tarefa (e as subtarefas dela) */
+export async function deleteTask(id) {
+  await commit([...subtasksOf(state, id).map((s) => del('tasks', s.id)), del('tasks', id)]);
+}
 
 // ---------- Notas ----------
 
