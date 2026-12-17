@@ -8,7 +8,7 @@
 //      Fotos   — a galeria e a foto principal (a usada em todas as outras telas);
 //      Notas   — notas de visita, com a data em que foram criadas.
 import {
-  state, subscribe, toggleFavorite, toggleDate, setPlaceVisitedDate, setPlaceVisited, getPhoto, getPhotoThumb,
+  state, subscribe, toggleFavorite, toggleDate, setOpinion, opinionOf, setPlaceVisitedDate, setPlaceVisited, getPhoto, getPhotoThumb,
   placePhotoIds, mainPhotoId, addPlacePhotos, setMainPhoto, deletePlacePhoto, addPlaceNote, updatePlaceNote, deletePlaceNote,
 } from './store.js';
 import { openSheet, actionSheet, confirmDialog, alertDialog, toast, html, ic, setHTML, shake } from './ui.js';
@@ -128,6 +128,8 @@ export function openPlaceDetail(id, { tab: firstTab = 'about' } = {}) {
     setHTML(over, html`<div class="pd-chips">
         ${p.category ? html`<span class="pd-chip cat-${p.category}">${catLabel(p.category)}</span>` : ''}
         ${p.favorite ? html`<span class="pd-chip star">${ic('star', 'i xxs', true)} Favorito</span>` : ''}
+        ${!p.favorite && (p.liked) ? html`<span class="pd-chip like">${ic('thumbUp', 'i xxs', true)} Gostei</span>` : ''}
+        ${p.disliked ? html`<span class="pd-chip dislike">${ic('thumbDown', 'i xxs', true)} Não gostei</span>` : ''}
         ${p.isDate ? html`<span class="pd-chip heart">${ic('heart', 'i xxs', true)} Date</span>` : ''}
         ${p.visited ? html`<span class="pd-chip ok">${ic('check', 'i xxs')} Visitado</span>` : ''}
       </div>
@@ -280,6 +282,8 @@ export function openPlaceDetail(id, { tab: firstTab = 'about' } = {}) {
     const counts = { about: '', visits: stats.count || '', photos: placePhotoIds(p).length || '', notes: (p.visitNotes || []).length || '' };
     setHTML(mainEl, html`
       <div class="pd-actions">
+        <button type="button" class="pd-act ${opinionOf(p) === 'like' ? 'on like' : ''}" data-act="like" aria-pressed="${opinionOf(p) === 'like' ? 'true' : 'false'}"><span class="pd-act-ic">${ic('thumbUp', 'i', opinionOf(p) === 'like')}</span><span>Gostei</span></button>
+        <button type="button" class="pd-act ${p.disliked ? 'on dislike' : ''}" data-act="dislike" aria-pressed="${p.disliked ? 'true' : 'false'}"><span class="pd-act-ic">${ic('thumbDown', 'i', !!p.disliked)}</span><span>Não gostei</span></button>
         <button type="button" class="pd-act ${p.favorite ? 'on star' : ''}" data-act="fav" aria-pressed="${p.favorite ? 'true' : 'false'}"><span class="pd-act-ic">${ic('star', 'i', p.favorite)}</span><span>Favorito</span></button>
         <button type="button" class="pd-act ${p.isDate ? 'on heart' : ''}" data-act="date" aria-pressed="${p.isDate ? 'true' : 'false'}"><span class="pd-act-ic">${ic('heart', 'i', p.isDate)}</span><span>Date</span></button>
         <button type="button" class="pd-act ${p.visited ? 'on check' : ''}" data-act="visited" aria-pressed="${p.visited ? 'true' : 'false'}"><span class="pd-act-ic">${ic(p.visited ? 'checkCircleFill' : 'checkCircle', 'i')}</span><span>${p.visited ? 'Visitado' : 'Já fui'}</span></button>
@@ -387,6 +391,8 @@ export function openPlaceDetail(id, { tab: firstTab = 'about' } = {}) {
     if (act === 'close') ctl.close();
     if (act === 'edit') openPlaceForm({ id });
     if (act === 'fav') { await toggleFavorite('place', id); haptic(); }
+    if (act === 'like') { await setOpinion('place', id, opinionOf(p) === 'like' ? null : 'like'); haptic(); }
+    if (act === 'dislike') { await setOpinion('place', id, p.disliked ? null : 'dislike'); haptic(); }
     if (act === 'date') { await toggleDate('place', id); haptic(); }
     if (act === 'visited') { await setPlaceVisited(id, !p.visited); haptic(); }
     if (act === 'visit') openVisitForm({ prefill: { placeId: id } });

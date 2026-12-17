@@ -37,11 +37,19 @@ export function regionSections(placeOf) {
 /** ★ Favoritos e ♥ Date (os dois juntos = só o que é os dois) */
 const markSection = () => ({ id: 'mark', label: 'Favorito/Date', mode: 'all', options: [['fav', '★ Favoritos', (x) => !!x.favorite], ['date', '♥ Date', (x) => !!x.isDate]] });
 
+/** 👍 Gostei / 👎 Não gostei / sem avaliação (favorito conta como gostei) */
+export const opinionSection = (of = (x) => x) => ({ id: 'opinion', label: 'Avaliação', mode: 'any', options: [
+  ['like', '👍 Gostei', (x) => !!(of(x)?.liked || of(x)?.favorite)],
+  ['dislike', '👎 Não gostei', (x) => !!of(x)?.disliked],
+  ['none', 'Sem avaliação', (x) => !of(x)?.liked && !of(x)?.favorite && !of(x)?.disliked],
+] });
+
 // ---------- Locais ----------
 // um menu por tipo: Status (visitados / não visitados) · Favorito/Date · Categoria · Região · Sub-região
 export const placeFacets = () => [
   { id: 'visit', label: 'Status', mode: 'any', options: [['todo', 'Não visitados', (p) => !p.visited], ['visited', 'Visitados', (p) => !!p.visited]] },
   markSection(),
+  opinionSection(),
   catSection((p) => p.category || null),
   ...regionSections((p) => p),
 ];
@@ -93,6 +101,7 @@ export const evCat = (e) => e.category || evPlace(e)?.category || null;
 export const eventFacets = () => [
   { id: 'visit', label: 'Status', mode: 'any', options: [['todo', 'Não visitados', (e) => !evVisited(e)], ['visited', 'Visitados', (e) => evVisited(e)]] },
   markSection(),
+  opinionSection(),
   catSection(evCat),
   ...regionSections(evPlace),
 ];

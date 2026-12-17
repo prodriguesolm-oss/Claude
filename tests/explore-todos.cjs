@@ -90,7 +90,7 @@ const day = (offset) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDat
   assert(J(segs) === J(['Locais 4', 'Eventos 3']), `alternador no topo com os números (${J(segs)})`);
   assert(J(await view('places').locator('.sec-h span').allTextContents()) === J(['Não visitados', 'Visitados']), 'Locais: por padrão, não visitados e depois visitados');
   const tg = await view('places').locator('.row').first().locator('.tgls .tgl').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y)]; }));
-  assert(tg.length === 3 && tg[0][0] === tg[1][0] && tg[1][0] === tg[2][0] && tg[0][1] < tg[1][1] && tg[1][1] < tg[2][1], `★ ♥ ✓ em coluna (${J(tg)})`);
+  assert(tg.length === 4 && tg.every((x) => x[0] === tg[0][0]) && tg.every((x, i) => !i || tg[i - 1][1] < x[1]), `★ 👍 ♥ ✓ em coluna (${J(tg)})`); // v22: + 👍
   await shot('01-explorar-locais');
   await side('events');
   assert(await view('events').isVisible() && !(await view('places').isVisible()), 'toque em "Eventos" mostra os eventos');

@@ -21,6 +21,40 @@ import {
   MIN, DAY, roundUp, minutesOfDay, fmtMin, parseHM, atMinutes, dateKey, WD_CAP, fmtDayLong, fmtRange, fmtDateShort,
 } from './time.js';
 
+// ---------- 👍 Gostei / 👎 Não gostei (locais e eventos) ----------
+
+/** campo "Avaliação": dois botões (tocar de novo na escolhida tira) */
+function opinionField(x) {
+  const v = x?.disliked ? 'dislike' : x?.liked || x?.favorite ? 'like' : '';
+  return html`<div class="cell op-cell"><span class="cell-ic">${ic('thumbUp', 'i sm')}</span><span class="lbl">Avaliação</span>${segHTML('opinion', [['like', '👍 Gostei'], ['dislike', '👎 Não gostei']], v, 'opseg')}</div>`;
+}
+
+/**
+ * Liga o campo "Avaliação" ao "Favorito": favorito marca 👍; 👎 (ou tirar o 👍) desliga o favorito.
+ * Tocar de novo no botão escolhido tira a avaliação.
+ */
+function bindOpinion(root) {
+  const seg = root.querySelector('.opseg');
+  const fav = root.querySelector('input[name=favorite]');
+  if (!seg) return;
+  const input = seg.querySelector('input[type=hidden]');
+  const set = (v) => {
+    input.value = v;
+    seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  };
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('.opseg button');
+    if (!b) return;
+    e.stopPropagation();
+    set(b.classList.contains('on') ? '' : b.dataset.v);
+    if (fav && input.value !== 'like' && fav.checked) { fav.checked = false; fav.dispatchEvent(new Event('change', { bubbles: true })); }
+  }, true);
+  fav?.addEventListener('change', () => { if (fav.checked) set('like'); });
+}
+
+/** lê o campo "Avaliação" do formulário */
+const readOpinion = (f) => ({ liked: f.elements.opinion?.value === 'like', disliked: f.elements.opinion?.value === 'dislike' });
+
 /** "semanal (seg, qua)", "único (30 nov)" — para avisos sobre compromissos com o mesmo nome */
 function describeCommitment(c) {
   if (c.kind === 'once') return `único${c.start ? ` (${fmtDateShort(c.start)})` : ''}`;
@@ -145,7 +179,7 @@ export function openPlacePicker(selectedId, { title = 'Escolher local' } = {}) {
     onNew: async (q) => (await openPlaceForm({ prefill: { name: q } }))?.id,
     row: (p) => html`<button type="button" class="row pick-row" data-pick="${p.id}">${placeThumb(p, 'thumb sm')}
       <div class="row-main"><div class="row-title">${p.name}</div>${placeArea(state, p) ? html`<div class="row-sub">${placeArea(state, p)}</div>` : ''}
-        <div class="row-meta">${catBadge(p.category)}${p.visited ? html`<span class="badge ok">${ic('check', 'i xs')} Visitado</span>` : ''}${p.favorite ? html`<span class="badge star-b">${ic('star', 'i xs', true)}</span>` : ''}${p.isDate ? html`<span class="badge heart-b">${ic('heart', 'i xs', true)}</span>` : ''}</div>
+        <div class="row-meta">${catBadge(p.category)}${p.visited ? html`<span class="badge ok">${ic('check', 'i xs')} Visitado</span>` : ''}${p.favorite ? html`<span class="badge star-b">${ic('star', 'i xs', true)}</span>` : ''}${!p.favorite && p.liked ? html`<span class="badge like-b">${ic('thumbUp', 'i xs', true)}</span>` : ''}${p.disliked ? html`<span class="badge dislike-b">${ic('thumbDown', 'i xs', true)}</span>` : ''}${p.isDate ? html`<span class="badge heart-b">${ic('heart', 'i xs', true)}</span>` : ''}</div>
       </div>${p.id === selectedId ? ic('check', 'i accent') : ''}</button>`,
   });
 }
@@ -239,7 +273,8 @@ export function openPlaceForm({ id = null, prefill = {} } = {}) {
       <div class="group-label">Categoria <span class="req">toque de novo para tirar</span></div>
       <div class="pf-cats">${segHTML('category', CAT_OPTIONS.filter(([v]) => v), p.category || '', 'wrap catseg')}</div>
       <div class="group-label">Marcar</div>
-      <div class="form-group">${switchCell('favorite', 'Favorito', p.favorite, 'star')}${switchCell('isDate', 'Date ♥', !!p.isDate, 'heart')}</div>
+      <div class="form-group">${opinionField(p)}${switchCell('favorite', 'Favorito', p.favorite, 'star')}${switchCell('isDate', 'Date ♥', !!p.isDate, 'heart')}</div>
+      <div class="group-foot">Favorito é o que vai além de “gostei” (e já conta como 👍).</div>
       ${prev ? '' : html`<div class="group-label">Agenda (opcional)</div>
         <div class="form-group">
           ${switchCell('schedule', 'Agendar visita', !!prefill.schedule, 'calendar')}
@@ -262,6 +297,7 @@ export function openPlaceForm({ id = null, prefill = {} } = {}) {
         category: f.elements.category.value || null,
         favorite: f.elements.favorite.checked,
         isDate: f.elements.isDate.checked,
+        ...readOpinion(f),
       };
       let res = null;
       let vStart = null;
@@ -292,6 +328,7 @@ export function openPlaceForm({ id = null, prefill = {} } = {}) {
     b.closest('.catseg').querySelector('input[type=hidden]').value = '';
   }, true);
   const actions = ctl.body.querySelector('[data-ref="photoActions"]');
+  bindOpinion(ctl.body);
   bindFormWidgets(ctl.body);
   const combos = bindRegionCombos(ctl.body);
 
@@ -374,7 +411,7 @@ export function openEventForm({ id = null, prefill = {}, requireSchedule = false
       <div data-show-when="schedule">${remindGroup(e.remind)}</div>
       <div class="group-label">Classificação (opcional)</div>
       <div class="form-group pad">${segHTML('category', CAT_OPTIONS, e.category || '', 'wrap')}</div>
-      <div class="form-group">${switchCell('favorite', 'Favorito', e.favorite, 'star')}${switchCell('isDate', 'Date ♥', !!e.isDate, 'heart')}</div>
+      <div class="form-group">${opinionField(e)}${switchCell('favorite', 'Favorito', e.favorite, 'star')}${switchCell('isDate', 'Date ♥', !!e.isDate, 'heart')}</div>
       ${prev ? deleteButton('Excluir evento') : ''}
     </form>`,
     onRight: async (c) => {
@@ -383,7 +420,7 @@ export function openEventForm({ id = null, prefill = {}, requireSchedule = false
       if (!placeId) { shake(c.body.querySelector('.picker')); toast('Escolha um local cadastrado', { icon: 'pin' }); return false; }
       const pl = state.places.find((p) => p.id === placeId);
       const name = f.elements.name.value.trim() || pl?.name || 'Evento';
-      const data = { id: prev?.id, placeId, name, category: f.elements.category.value || null, favorite: f.elements.favorite.checked, isDate: f.elements.isDate.checked, start: null, end: null, remind: readRemind(f) };
+      const data = { id: prev?.id, placeId, name, category: f.elements.category.value || null, favorite: f.elements.favorite.checked, isDate: f.elements.isDate.checked, ...readOpinion(f), start: null, end: null, remind: readRemind(f) };
       let res = null;
       let reqStart = null;
       if (f.elements.schedule.checked) {
@@ -404,6 +441,7 @@ export function openEventForm({ id = null, prefill = {}, requireSchedule = false
       return saved;
     },
   });
+  bindOpinion(ctl.body);
   bindFormWidgets(ctl.body);
   bindPlacePicker(ctl.body);
   ctl.body.addEventListener('click', async (ev) => {

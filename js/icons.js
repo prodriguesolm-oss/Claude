@@ -20,6 +20,8 @@ const P = {
   camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   xCircle: '<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path class="inner" d="m15 9-6 6M9 9l6 6"/>',
+  thumbUp: '<path d="M7.5 10.5v10H4.5a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3Z"/><path d="M7.5 10.5 11.2 3.6a2.3 2.3 0 0 1 4.2 1.6l-.7 4.3h4.6a2 2 0 0 1 2 2.3l-1.1 6.8a2.2 2.2 0 0 1-2.2 1.9H7.5"/>',
+  thumbDown: '<path d="M16.5 13.5v-10h3a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-3Z"/><path d="m16.5 13.5-3.7 6.9a2.3 2.3 0 0 1-4.2-1.6l.7-4.3H4.7a2 2 0 0 1-2-2.3l1.1-6.8A2.2 2.2 0 0 1 6 3.5h10.5"/>',
   lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
   steps: '<path d="M4 6h3M4 12h3M4 18h3"/><path d="M10 6h10M12 12h8M14 18h6"/>',
   clock: '<circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.5 2"/>',

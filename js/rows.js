@@ -1,7 +1,7 @@
 // Linhas de lista compartilhadas entre as abas + ações comuns (favoritar, visitado, abrir).
 import { html, ic, toast } from './ui.js';
-import { state, toggleFavorite, toggleDate, setPlaceVisited, setEventDone } from './store.js';
-import { placeThumb, catBadge, starBtn, dateBtn } from './widgets.js';
+import { state, toggleFavorite, toggleDate, setPlaceVisited, setEventDone, cycleOpinion } from './store.js';
+import { placeThumb, catBadge, starBtn, dateBtn, likeBtn } from './widgets.js';
 import { dayLabel, fmtHM, fmtRange, MONTHS_SHORT, WD_CAP, fmtMin, fmtDateShort, dateKey, parseDateKey } from './time.js';
 import { nextOccurrence, FREQ_LABEL, colorOf } from './schedule.js';
 import { KIND_ICON } from './icons.js';
@@ -33,6 +33,7 @@ export function placeRow(p, upcoming) {
     </div>
     <div class="tgls v">
       ${starBtn('place', p)}
+      ${likeBtn('place', p)}
       ${dateBtn('place', p)}
       <button type="button" class="tgl check ${p.visited ? 'on' : ''}" data-act="visited" data-id="${p.id}" aria-label="${p.visited ? 'Desmarcar visitado' : 'Marcar como visitado'}" aria-pressed="${p.visited ? 'true' : 'false'}">${ic(p.visited ? 'checkCircleFill' : 'checkCircle')}</button>
     </div>
@@ -51,7 +52,7 @@ export function eventRow(e, now = Date.now()) {
       <div class="row-sub">${ic('pin', 'i xs')} ${p?.name || 'Local removido'}</div>
       <div class="row-meta">${sched ? html`<span class="badge ${done ? '' : 'info'}">${ic('calendar', 'i xs')} ${dayLabel(e.start, now)}${dayLabel(e.start, now).includes(',') ? '' : `, ${new Date(e.start).getDate()} ${MONTHS_SHORT[new Date(e.start).getMonth()]}`} · ${fmtHM(e.start)}</span>` : html`<span class="badge">sem data</span>`}${catBadge(e.category || p?.category)}${e.status === 'missed' ? html`<span class="badge">Não aconteceu</span>` : ''}${live ? html`<span class="badge live">Agora</span>` : ''}</div>
     </div>
-    <div class="tgls v">${starBtn('event', e)}${dateBtn('event', e)}
+    <div class="tgls v">${starBtn('event', e)}${likeBtn('event', e)}${dateBtn('event', e)}
       <button type="button" class="tgl check ${done ? 'on' : ''}" data-act="event-done" data-id="${e.id}" aria-label="${done ? 'Desmarcar feito' : 'Marcar como feito'}" aria-pressed="${done ? 'true' : 'false'}">${ic(done ? 'checkCircleFill' : 'checkCircle')}</button>
     </div>
   </div>`;
@@ -131,6 +132,11 @@ export async function handleRowAction(t) {
     }
     case 'date': {
       await toggleDate(t.dataset.kind, id);
+      haptic();
+      return true;
+    }
+    case 'opinion': { // 👍 → 👎 → sem avaliação
+      await cycleOpinion(t.dataset.kind, id);
       haptic();
       return true;
     }

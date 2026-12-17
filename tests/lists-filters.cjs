@@ -78,7 +78,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   // ---------- 1) Locais: filtros numa linha só, vários ao mesmo tempo ----------
   console.log('Locais — filtros');
   await tab('places');
-  assert(J(await view('places').locator('.fdrop').allInnerTexts()) === J(['Status', 'Favorito/Date', 'Categoria']), 'um botão por tipo de filtro (sem regiões cadastradas: Status, Favorito/Date, Categoria)');
+  assert(J(await view('places').locator('.fdrop').allInnerTexts()) === J(['Status', 'Favorito/Date', 'Avaliação', 'Categoria']), 'um botão por tipo de filtro (sem regiões cadastradas: Status, Favorito/Date, Avaliação, Categoria)');
   const counts = {};
   for (const v of ['todo', 'visited', 'fav', 'date', 'cultura', 'aventura', 'bares', 'outros']) counts[v] = await fcount(view('places'), v);
   // visitados: trilha e bar (marcados) + theatro e museu (o evento e a visita já passaram → automático)
@@ -151,7 +151,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   await tab('agenda');
   await view('agenda').locator('.fab').click(); await wait(400);
   await asBtn('Local (visita)').click(); await wait(500);
-  assert(await sheet().locator('.fdrop[data-fdrop]').count() === 3 && await sheet().locator('.sort-btn').count() === 1, 'a escolha tem os mesmos filtros (em menus) e o botão de ordenar');
+  assert(await sheet().locator('.fdrop[data-fdrop]').count() === 4 && await sheet().locator('.sort-btn').count() === 1, 'a escolha tem os mesmos filtros (em menus) e o botão de ordenar');
   await ftoggle(sheet(), 'fav');
   await ftoggle(sheet(), 'date');
   let picks = await sheet().locator('[data-pick] .row-title').allInnerTexts();
@@ -179,7 +179,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   assert(await view('history').locator('.hrow', { hasText: 'Museu' }).locator('.thumb.ph').count() === 1, 'local sem foto mostra as iniciais, como na aba Locais');
   assert(J(titles) === J(['Trilha Pedra Bonita', 'Orquestra Sinfônica', 'Museu do Amanhã', 'Bar Astor']) || J(titles) === J(['Trilha Pedra Bonita', 'Museu do Amanhã', 'Orquestra Sinfônica', 'Bar Astor']), 'ordem padrão: mais recentes primeiro');
   await shot('05-historico');
-  assert(J(await view('history').locator('.fdrop').allInnerTexts()) === J(['Tipo', 'Favorito/Date', 'Categoria']), 'filtros em menus: Tipo · Favorito/Date · Categoria');
+  assert(J(await view('history').locator('.fdrop').allInnerTexts()) === J(['Tipo', 'Favorito/Date', 'Avaliação', 'Categoria']), 'filtros em menus: Tipo · Favorito/Date · Avaliação · Categoria');
   const hc = {};
   for (const v of ['place', 'event', 'fav', 'date', 'cultura', 'aventura', 'bares']) hc[v] = await fcount(view('history'), v);
   assert(J(hc) === J({ place: 3, event: 1, fav: 1, date: 1, cultura: 2, aventura: 1, bares: 1 }), `contagens ${J(hc)}`);

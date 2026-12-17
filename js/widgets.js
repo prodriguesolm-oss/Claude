@@ -180,6 +180,13 @@ export function dateBtn(kind, item) {
   return html`<button type="button" class="tgl heart ${item.isDate ? 'on' : ''}" data-act="date" data-kind="${kind}" data-id="${item.id}" aria-label="${item.isDate ? 'Desmarcar Date' : 'Marcar como Date'}" aria-pressed="${item.isDate ? 'true' : 'false'}">${ic('heart', 'i', item.isDate)}</button>`;
 }
 
+/** botão 👍 das listas: toque cicla sem avaliação → 👍 Gostei → 👎 Não gostei → sem avaliação */
+export function likeBtn(kind, item) {
+  const v = item.disliked ? 'dislike' : item.liked || item.favorite ? 'like' : null;
+  const label = v === 'like' ? 'Gostei (tocar: não gostei)' : v === 'dislike' ? 'Não gostei (tocar: tirar avaliação)' : 'Avaliar: gostei';
+  return html`<button type="button" class="tgl like ${v ? `on ${v}` : ''}" data-act="opinion" data-kind="${kind}" data-id="${item.id}" aria-label="${label}">${ic(v === 'dislike' ? 'thumbDown' : 'thumbUp', 'i', !!v)}</button>`;
+}
+
 export function starBtn(kind, item) {
   return html`<button type="button" class="tgl star ${item.favorite ? 'on' : ''}" data-act="fav" data-kind="${kind}" data-id="${item.id}" aria-label="${item.favorite ? 'Remover dos favoritos' : 'Favoritar'}" aria-pressed="${item.favorite ? 'true' : 'false'}">${ic('star', 'i', item.favorite)}</button>`;
 }

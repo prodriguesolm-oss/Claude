@@ -302,17 +302,23 @@ export function nextOccurrence(c, now = Date.now()) {
 const blocking = (o) => o.status !== 'done' && o.status !== 'missed';
 /** opções do mesmo Plano B não "brigam" entre si */
 const sameGroup = (o, cand) => !!(cand.optGroup && o.opt?.g === cand.optGroup);
-const others = (o, cand) => o.key !== cand.key && blocking(o) && !sameGroup(o, cand);
+/**
+ * Entra nos conflitos (perguntar, adiar, encurtar o vizinho): o que ainda vai acontecer e também o que já
+ * aconteceu (feito, já terminado) — assim dá para corrigir o passado: "dormi até 9:30" encurta a terapia
+ * de hoje cedo. Ficam de fora: "não aconteceu" e o que foi marcado como feito antes de terminar.
+ */
+const inConflict = (o, now = Date.now()) => o.status !== 'missed' && (o.status !== 'done' || o.end <= now);
+const others = (o, cand, now = Date.now()) => o.key !== cand.key && inConflict(o, now) && !sameGroup(o, cand);
 
 /** ocorrências que se sobrepõem ao candidato (ignora concluídas/canceladas e opções do mesmo grupo) */
-export function findConflicts(occs, cand) {
-  return occs.filter((o) => others(o, cand) && overlaps(o, cand));
+export function findConflicts(occs, cand, now = Date.now()) {
+  return occs.filter((o) => others(o, cand, now) && overlaps(o, cand));
 }
 
 /** Política "adiar o existente": empurra, em cascata, o que colidir para depois do candidato. */
-export function planPushExisting(occs, cand) {
+export function planPushExisting(occs, cand, now = Date.now()) {
   const fixed = [{ start: cand.start, end: cand.end }];
-  let pool = occs.filter((o) => others(o, cand));
+  let pool = occs.filter((o) => others(o, cand, now));
   const moves = [];
   for (let guard = 0; guard < 80; guard++) {
     const hits = pool.filter((o) => fixed.some((f) => overlaps(f, o))).sort((a, b) => a.start - b.start);
@@ -338,11 +344,11 @@ export function planPushExisting(occs, cand) {
  * está (vira sobreposição, com aviso) e nada de outros dias é tocado.
  * `prev` = intervalo antigo do candidato: o que já estava sobreposto a ele antes continua como estava.
  */
-export function planCascade(occs, cand, { until = Infinity, prev = null } = {}) {
-  const pool = occs.filter((o) => others(o, cand)
+export function planCascade(occs, cand, { until = Infinity, prev = null, now = Date.now() } = {}) {
+  const pool = occs.filter((o) => others(o, cand, now)
     && o.start >= cand.start && o.start < until
     && !(prev && overlaps(o, prev)));
-  return planPushExisting(pool, cand);
+  return planPushExisting(pool, cand, now);
 }
 
 /**
@@ -350,8 +356,8 @@ export function planCascade(occs, cand, { until = Infinity, prev = null } = {}) 
  * quem começou antes termina quando o candidato começa. O resto da agenda não muda.
  * Retorna null quando não dá (o vizinho ficaria com menos de `minDur`, ou o candidato cai no meio dele).
  */
-export function planTrim(occs, cand, { prev = null, minDur = 15 * MIN } = {}) {
-  const hits = findConflicts(occs, cand).filter((o) => !(prev && overlaps(o, prev)));
+export function planTrim(occs, cand, { prev = null, minDur = 15 * MIN, now = Date.now() } = {}) {
+  const hits = findConflicts(occs, cand, now).filter((o) => !(prev && overlaps(o, prev)));
   if (!hits.length) return null;
   const moves = [];
   for (const o of hits) {

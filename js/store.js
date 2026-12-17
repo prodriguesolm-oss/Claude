@@ -249,6 +249,7 @@ export async function init() {
   const notHist = state.history.filter((h) => !inHistory(h.kind));
   if (notHist.length) await commit(notHist.map((h) => del('history', h.id)), { silent: true, record: false });
   await migratePlaces();
+  await migrateLikes();
   await runSweep();
   db.requestPersist().then((p) => { state.persisted = p; });
 }
@@ -258,6 +259,28 @@ export async function init() {
  * - o antigo "Endereço" vira "Observações" (nada se perde e continua entrando na busca);
  * - a foto que o local já tinha vira a foto principal da galeria.
  */
+/**
+ * Versão 22 (uma vez só): os favoritos de até agora eram, na prática, "gostei" — viram 👍 Gostei e saem
+ * de Favoritos. Depois disso, favorito volta a ser algo além de "gostei" (e marca o Gostei junto).
+ */
+async function migrateLikes() {
+  if (state.settings.likesFromFavorites) return;
+  const now = Date.now();
+  const ops = [];
+  for (const store of ['places', 'events']) {
+    for (const x of state[store]) if (x.favorite) ops.push(put(store, { ...x, favorite: false, liked: true, disliked: false, updatedAt: now }));
+  }
+  ops.push(put('meta', { key: 'settings', value: { ...state.settings, likesFromFavorites: true } }));
+  await commit(ops, { silent: true, record: false });
+}
+
+/** regras das marcas de locais e eventos: ★ favorito também é 👍 gostei; 👎 não gostei tira ★ e 👍 */
+export function normalizeOpinion(x) {
+  if (x.favorite) { x.liked = true; x.disliked = false; }
+  if (x.disliked) { x.liked = false; x.favorite = false; }
+  return x;
+}
+
 async function migratePlaces() {
   const ops = [];
   for (const p of state.places) {
@@ -367,6 +390,7 @@ export async function savePlace(input, photo) {
     id: prev?.id || input.id || uid(),
     createdAt: prev?.createdAt || now, updatedAt: now,
   };
+  normalizeOpinion(place);
   const ops = [];
   if (photo === null) { // tira a foto principal (a próxima da galeria, se houver, passa a ser a principal)
     const main = mainPhotoId(prev || place);
@@ -658,11 +682,34 @@ async function toggleFlag(kind, id, field) {
   const item = store && state[store].find((x) => x.id === id);
   if (!item) return false;
   const on = !item[field];
-  await commit([put(store, { ...item, [field]: on, updatedAt: Date.now() })]);
+  const next = { ...item, [field]: on, updatedAt: Date.now() };
+  if (kind === 'place' || kind === 'event') normalizeOpinion(next); // ★ marca o 👍 junto
+  await commit([put(store, next)]);
   return on;
 }
 
 export const toggleFavorite = (kind, id) => toggleFlag(kind, id, 'favorite');
+
+/**
+ * 👍 Gostei / 👎 Não gostei de um local ou evento. v: 'like' | 'dislike' | null (sem avaliação).
+ * Não gostei tira o ★; tirar o Gostei de um favorito tira o ★ também (favorito é sempre "gostei").
+ */
+export async function setOpinion(kind, id, v) {
+  const store = STORE_OF[kind];
+  const item = (kind === 'place' || kind === 'event') && state[store].find((x) => x.id === id);
+  if (!item) return;
+  const next = { ...item, liked: v === 'like', disliked: v === 'dislike', updatedAt: Date.now() };
+  if (v !== 'like') next.favorite = false;
+  await commit([put(store, normalizeOpinion(next))]);
+}
+
+/** o botão 👍 das listas: sem avaliação → 👍 → 👎 → sem avaliação */
+export const opinionOf = (x) => (x?.disliked ? 'dislike' : x?.liked || x?.favorite ? 'like' : null);
+export const cycleOpinion = (kind, id) => {
+  const item = state[STORE_OF[kind]]?.find((x) => x.id === id);
+  const cur = opinionOf(item);
+  return setOpinion(kind, id, cur === null ? 'like' : cur === 'like' ? 'dislike' : null);
+};
 /** marca/desmarca um local ou evento como "Date" */
 export const toggleDate = (kind, id) => toggleFlag(kind, id, 'isDate');
 
@@ -690,6 +737,7 @@ async function saveScheduled(store, kind, input, defaults) {
   const now = Date.now();
   const prev = input.id ? state[store].find((x) => x.id === input.id) : null;
   const rec = { ...defaults, status: 'planned', doneAt: null, ...prev, ...input, id: prev?.id || input.id || uid(), createdAt: prev?.createdAt || now, updatedAt: now };
+  if (store === 'events') normalizeOpinion(rec);
   if (rec.start == null) { rec.start = null; rec.end = null; }
   const ops = [];
   const timeChanged = prev && (prev.start !== rec.start || prev.end !== rec.end);
@@ -1041,6 +1089,7 @@ export async function importData(data) {
   for (const c of COLLECTIONS) state[c] = fresh[c] || [];
   for (const m of fresh.meta || []) applyOp(put('meta', m));
   await migratePlaces(); // backups antigos: endereço → observações, foto → galeria
+  await migrateLikes(); // backups de antes da versão 22: favoritos → 👍 Gostei
   writeMirror();
   emit();
   await runSweep();
@@ -1087,6 +1136,7 @@ async function applyPlaceMerges(groups) {
       visitNotes: targets.flatMap((p) => p.visitNotes || []).sort((a, b) => b.createdAt - a.createdAt),
       photoIds: [...new Set(targets.flatMap((p) => placePhotoIds(p)))],
       favorite: targets.some((p) => p.favorite), isDate: targets.some((p) => p.isDate),
+      liked: targets.some((p) => p.liked || p.favorite), disliked: !targets.some((p) => p.liked || p.favorite) && targets.some((p) => p.disliked),
       visited: targets.some((p) => p.visited), visitedAt,
       visitedVia: keep.visitedVia || others.map((o) => o.visitedVia).find(Boolean) || null,
       updatedAt: now,
@@ -1146,7 +1196,7 @@ export async function mergeImport(data) {
     if (existing) { resolved.set(key, existing); summary.placesSkipped++; continue; }
     const p = {
       id: uid(), name, address: '', notes: String(ip.notes || ip.address || '').trim(), category: CATS.includes(ip.category) ? ip.category : null,
-      favorite: !!ip.favorite, isDate: !!ip.isDate, visited: !!ip.visited, visitedAt: null, visitedVia: ip.visited ? 'import' : null,
+      favorite: !!ip.favorite, liked: !!(ip.favorite || ip.liked), disliked: !ip.favorite && !ip.liked && !!ip.disliked, isDate: !!ip.isDate, visited: !!ip.visited, visitedAt: null, visitedVia: ip.visited ? 'import' : null,
       thumb: null, hasPhoto: false, createdAt: now, updatedAt: now,
     };
     ops.push({ type: 'put', store: 'places', value: p });
@@ -1171,7 +1221,7 @@ export async function mergeImport(data) {
     eventKeys.add(k);
     const start = toTime(ie.start);
     const e = {
-      id: uid(), name, placeId: place.id, category: CATS.includes(ie.category) ? ie.category : null, favorite: !!ie.favorite, isDate: !!ie.isDate,
+      id: uid(), name, placeId: place.id, category: CATS.includes(ie.category) ? ie.category : null, favorite: !!ie.favorite, liked: !!(ie.favorite || ie.liked), disliked: !ie.favorite && !ie.liked && !!ie.disliked, isDate: !!ie.isDate,
       start, end: start != null ? start + (Number(ie.durationMin) || 120) * 60_000 : null,
       status: ie.done ? 'done' : 'planned', doneAt: null, createdAt: now, updatedAt: now,
     };

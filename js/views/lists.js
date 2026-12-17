@@ -9,7 +9,7 @@ import { openPlaceDetail, openOccurrenceSheet } from '../sheets.js';
 import { occByKey, KIND_LABEL, inHistory } from '../schedule.js';
 import { KIND_ICON } from '../icons.js';
 import { matchScore, byName, collator } from '../util.js';
-import { placeFacets, PLACE_SORTS, placeComparator, CAT_OPTIONS, catSection, regionSections, catRank, eventFacets, EVENT_SORTS, eventComparator, evVisited, evCat } from '../facets.js';
+import { placeFacets, PLACE_SORTS, placeComparator, CAT_OPTIONS, catSection, regionSections, opinionSection, catRank, eventFacets, EVENT_SORTS, eventComparator, evVisited, evCat } from '../facets.js';
 import { dayLabel, fmtDateShort, fmtHM, fmtRange, startOfDay, dateKey, atMinutes } from '../time.js';
 import { placeSearchFields } from '../places.js';
 
@@ -159,35 +159,43 @@ export const createCommitmentsView = () => createListView({
 
 // ---------- Favoritos ----------
 
+// Favoritos (v22): ★ favoritos (algo além de "gostei") e, nos filtros, 👍 Gostei, 👎 Não gostei e ♥ Date.
+const isLiked = (x) => !!(x.liked || x.favorite);
+const FLAG_VIEWS = {
+  liked: { pass: isLiked, icon: 'thumbUp', cls: 'like', places: 'Locais de que gostei', events: 'Eventos de que gostei', emptyTitle: 'Nada com 👍 ainda', emptyText: 'Toque no 👍 ao lado de um local ou evento para marcar que gostou (os favoritos de antes da versão 22 estão aqui).' },
+  disliked: { pass: (x) => !!x.disliked, icon: 'thumbDown', cls: 'dislike', places: 'Locais de que não gostei', events: 'Eventos de que não gostei', emptyTitle: 'Nada com 👎', emptyText: 'Toque duas vezes no 👍 ao lado de um local ou evento (vira 👎) para marcar que não gostou.' },
+  date: { pass: (x) => !!x.isDate, icon: 'heart', cls: 'heart', places: 'Locais para date', events: 'Eventos para date', emptyTitle: 'Nenhum Date ainda', emptyText: 'Toque no ♥ ao lado de um local ou evento para guardar aqui ideias de date.' },
+};
+const countBoth = (f) => state.places.filter(f).length + state.events.filter(f).length;
+
 export const createFavoritesView = () => createListView({
   id: 'favorites',
   title: 'Favoritos',
   placeholder: 'Buscar nos favoritos',
   initialFilter: 'all',
-  subtitle: () => {
-    const n = state.places.filter((p) => p.favorite).length + state.events.filter((e) => e.favorite).length;
-    const d = state.places.filter((p) => p.isDate).length + state.events.filter((e) => e.isDate).length;
-    return `${plural(n, 'favorito', 'favoritos')} · ${plural(d, 'date', 'dates')}`;
-  },
+  subtitle: () => `${plural(countBoth((x) => x.favorite), 'favorito', 'favoritos')} · ${countBoth(isLiked)} 👍 · ${plural(countBoth((x) => x.isDate), 'date', 'dates')}`,
   filters: () => [
-    ['all', 'Todos'],
+    ['all', '★ Todos'],
     ['place', 'Locais', state.places.filter((p) => p.favorite).length],
     ['event', 'Eventos', state.events.filter((e) => e.favorite).length],
-    ['date', '♥ Date', state.places.filter((p) => p.isDate).length + state.events.filter((e) => e.isDate).length],
+    ['liked', '👍 Gostei', countBoth(isLiked)],
+    ['disliked', '👎 Não gostei', countBoth((x) => !!x.disliked)],
+    ['date', '♥ Date', countBoth((x) => !!x.isDate)],
   ],
   renderList: ({ q, filter }) => {
     const now = Date.now();
-    if (filter === 'date') {
-      const dp = filterAndRank(state.places.filter((p) => p.isDate), q, (p) => placeSearchFields(state, p), byName);
-      const de = filterAndRank(state.events.filter((e) => e.isDate), q, (e) => [e.name, placeName(e.placeId)], (a, b) => (a.start ?? Infinity) - (b.start ?? Infinity));
+    const fv = FLAG_VIEWS[filter];
+    if (fv) {
+      const dp = filterAndRank(state.places.filter(fv.pass), q, (p) => placeSearchFields(state, p), byName);
+      const de = filterAndRank(state.events.filter(fv.pass), q, (e) => [e.name, placeName(e.placeId)], (a, b) => (a.start ?? Infinity) - (b.start ?? Infinity));
       if (!dp.length && !de.length) {
-        if (state.places.some((p) => p.isDate) || state.events.some((e) => e.isDate)) return noResults(q);
-        return html`<div class="empty"><div class="empty-ic heart">${ic('heart', 'i xl')}</div><div class="empty-title">Nenhum Date ainda</div><div class="empty-text">Toque no ♥ ao lado de um local ou evento para guardar aqui ideias de date.</div></div>`;
+        if (countBoth(fv.pass)) return noResults(q);
+        return html`<div class="empty"><div class="empty-ic ${fv.cls}">${ic(fv.icon, 'i xl')}</div><div class="empty-title">${fv.emptyTitle}</div><div class="empty-text">${fv.emptyText}</div></div>`;
       }
       const upd = upcomingByPlace(now);
       return html`
-        ${dp.length ? section('Locais para date', dp.map((p) => placeRow(p, upd.get(p.id))), dp.length) : ''}
-        ${de.length ? section('Eventos para date', de.map((e) => eventRow(e, now)), de.length) : ''}`;
+        ${dp.length ? section(fv.places, dp.map((p) => placeRow(p, upd.get(p.id))), dp.length) : ''}
+        ${de.length ? section(fv.events, de.map((e) => eventRow(e, now)), de.length) : ''}`;
     }
     const places = filter === 'all' || filter === 'place'
       ? filterAndRank(state.places.filter((p) => p.favorite), q, (p) => placeSearchFields(state, p), byName) : [];
@@ -196,7 +204,8 @@ export const createFavoritesView = () => createListView({
     if (!places.length && !events.length) {
       const any = state.places.some((p) => p.favorite) || state.events.some((e) => e.favorite);
       if (any) return noResults(q);
-      return html`<div class="empty"><div class="empty-ic star">${ic('star', 'i xl')}</div><div class="empty-title">Nenhum favorito ainda</div><div class="empty-text">Toque na estrela ☆ ao lado de um local ou evento para salvá-lo aqui.</div></div>`;
+      const liked = countBoth(isLiked);
+      return html`<div class="empty"><div class="empty-ic star">${ic('star', 'i xl')}</div><div class="empty-title">Nenhum favorito ainda</div><div class="empty-text">Favorito é o que vai além de “gostei”: toque na estrela ☆ ao lado de um local ou evento. ${liked ? html`Os ${liked} que estavam aqui antes viraram 👍 Gostei — estão no filtro <b>👍 Gostei</b>.` : ''}</div>${liked ? html`<button type="button" class="btn tinted sm" data-chip="liked">${ic('thumbUp', 'i xs')} Ver os que gostei</button>` : ''}</div>`;
     }
     const up = upcomingByPlace(now);
     return html`
@@ -234,13 +243,14 @@ function histEntries() {
     const ev = h.kind === 'event' ? events.get(h.refId) || null : null;
     const place = places.get(h.placeId || (h.kind === 'place' ? h.refId : null)) || (ev ? places.get(ev.placeId) : null) || null;
     const flags = ev || place || {};
-    return { key, h, recs, ev, place, cat: (ev?.category || place?.category || h.category || null), fav: !!flags.favorite, date: !!flags.isDate };
+    return { key, h, recs, ev, place, flags, cat: (ev?.category || place?.category || h.category || null), fav: !!flags.favorite, date: !!flags.isDate, liked: !!(flags.liked || flags.favorite), disliked: !!flags.disliked };
   });
 }
 
 const histFacets = () => [
   { id: 'kind', label: 'Tipo', mode: 'any', options: [['place', 'Locais', (x) => isPlaceKind(x.h.kind)], ['event', 'Eventos', (x) => x.h.kind === 'event']] },
   { id: 'mark', label: 'Favorito/Date', mode: 'all', options: [['fav', '★ Favoritos', (x) => x.fav], ['date', '♥ Date', (x) => x.date]] },
+  opinionSection((x) => x.flags),
   catSection((x) => x.cat),
   ...regionSections((x) => x.place),
 ];
@@ -261,7 +271,7 @@ function histRow(x) {
     <div class="row-main">
       <div class="row-title">${ev?.name || (h.kind !== 'event' && place?.name) || h.title}</div>
       <div class="row-sub">${kindTxt}${where ? ` · ${where}` : ''}</div>
-      ${x.cat || x.fav || x.date ? html`<div class="row-meta">${catBadge(x.cat)}${x.fav ? html`<span class="badge star-b">${ic('star', 'i xs', true)}</span>` : ''}${x.date ? html`<span class="badge heart-b">${ic('heart', 'i xs', true)}</span>` : ''}</div>` : ''}
+      ${x.cat || x.fav || x.date || x.liked || x.disliked ? html`<div class="row-meta">${catBadge(x.cat)}${x.fav ? html`<span class="badge star-b">${ic('star', 'i xs', true)}</span>` : ''}${x.liked ? html`<span class="badge like-b">${ic('thumbUp', 'i xs', true)}</span>` : ''}${x.disliked ? html`<span class="badge dislike-b">${ic('thumbDown', 'i xs', true)}</span>` : ''}${x.date ? html`<span class="badge heart-b">${ic('heart', 'i xs', true)}</span>` : ''}</div>` : ''}
     </div>
     <button type="button" class="info-btn" data-hinfo="${x.key}" aria-label="Detalhes">${ic('info', 'i')}</button>
   </div>`;

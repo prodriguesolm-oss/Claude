@@ -1101,3 +1101,25 @@ b { font-weight: 600; }
 .tsf-x:active { color: var(--red); }
 .tsf-parent { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 2px 6px 14px; font-size: 14px; color: var(--text2); }
 .tsf-parent b { color: var(--text); }
+
+/* ---------- v22: 👍 Gostei / 👎 Não gostei ---------- */
+.tgls.v { margin: -8px -2px -8px 0; }
+.tgls.v .tgl { height: 24px; }
+.tgls.v .tgl .i { width: 19px; height: 19px; }
+.tgl.like.on.like { color: var(--green); }
+.tgl.like.on.dislike { color: #ff6961; }
+.badge.like-b { color: var(--green); background: rgba(48, 209, 88, .14); padding: 0 5px; }
+.badge.dislike-b { color: #ff6961; background: rgba(255, 69, 58, .14); padding: 0 5px; }
+.empty-ic.like { color: var(--green); background: linear-gradient(145deg, rgba(48, 209, 88, .3), rgba(48, 209, 88, .12)); }
+.empty-ic.dislike { color: #ff6961; background: linear-gradient(145deg, rgba(255, 69, 58, .3), rgba(255, 69, 58, .12)); }
+.pd-actions { grid-template-columns: repeat(4, 1fr); row-gap: 12px; }
+.pd-act.on.like .pd-act-ic { background: rgba(48, 209, 88, .18); color: var(--green); }
+.pd-act.on.dislike .pd-act-ic { background: rgba(255, 69, 58, .18); color: #ff6961; }
+.pd-chip.like { color: #5ee67f; background: rgba(0, 0, 0, .4); }
+.pd-chip.dislike { color: #ff8a80; background: rgba(0, 0, 0, .4); }
+.op-cell { gap: 10px; flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; }
+.op-cell .lbl { min-width: 0; }
+.opseg.seg { flex: 1; min-width: 210px; justify-content: flex-end; gap: 8px; padding: 0; background: none; }
+.opseg.seg button { flex: none; height: 34px; padding: 0 12px; border-radius: 17px; background: var(--fill2); color: var(--text); font-size: 14.5px; font-weight: 600; box-shadow: none; }
+.opseg.seg button[data-v="like"].on { background: #1f9d3a; color: #fff; }
+.opseg.seg button[data-v="dislike"].on { background: #d9433b; color: #fff; }

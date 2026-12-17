@@ -45,7 +45,7 @@ borda mostra que tem mais).
 | **Agenda** | A principal. Junta horários avulsos, eventos, visitas a locais e compromissos numa linha do tempo do dia (com a noite anterior e a madrugada seguinte). O alternador **Dia \| Afazeres** troca a linha do tempo pela lista de **Afazeres**: tudo o que está na agenda, dia a dia, aberta em **Hoje** (para baixo, o que vem; para cima, o que já passou). Em Afazeres entra tudo — visitas, eventos, compromissos e horários avulsos —, menos o que tiver **Não incluir em Afazeres** ligado no cadastro (ex.: dormir, trabalho). |
 | **Explorar** | **Locais** e **Eventos** na mesma aba, com o alternador "Locais 77 · Eventos 12" no topo (abre em Locais). Em cada lado: busca (nome, região, sub-região e observações), vários filtros ao mesmo tempo, ordenação e ★ favorito, ♥ Date e ✓ visitado/feito em coluna à direita de cada linha. Por padrão a lista vem separada em **Não visitados** e **Visitados**. Tocar num local abre a ficha dele (veja [Locais](#locais)). |
 | **Compromissos** | Lista da sua rotina, agrupada por frequência: **diário**, **semanal**, **mensal** ou **único**. |
-| **Favoritos** | Locais e eventos marcados com ★, com filtro por tipo, e o filtro **♥ Date** com todos os locais e eventos marcados como Date. |
+| **Favoritos** | ★ Favoritos (algo além de “gostei”), com filtro por tipo, e os filtros **👍 Gostei**, **👎 Não gostei** e **♥ Date**. Marcar ★ marca 👍 junto; 👎 tira ★ e 👍. Nas listas, o botão 👍 ao lado de cada local/evento cicla: sem avaliação → 👍 → 👎. Na ficha do local e nos cadastros há botões separados. Na atualização para a versão 22, os favoritos de até então viraram 👍 Gostei. |
 | **Histórico** | Locais visitados e eventos feitos, com a foto do local; o botão **ⓘ** de cada linha mostra quando e como foi marcado (por você, automático ou importado). Um mesmo local aparece uma vez só por dia. Filtros (tipo, ★, ♥, categoria) e ordenação. Compromissos e horários avulsos não entram. |
 | **Resumo** | Painel de horas: quanto tempo foi para cada tipo de programa (aventura, cultura, bares e restaurantes, outros) e para os compromissos com **Incluir no resumo** (ex.: trabalho, dormir), nos últimos 7 dias, 30 dias ou num período escolhido — em **total**, **por dia** ou **por dia útil**. Tocar num número abre a lista do que foi contado (com foto e horário) e um gráfico por dia. |
 | **To do** | Tarefas em **categorias que você cria** (Livros, Cursos, Filmes…). Cada categoria é uma seção que abre e fecha tocando no nome, com um **+** para adicionar. Tarefa: título, **prazo** (opcional, com aviso de "vence hoje" / "atrasada"), observações (opcional), ★ favorita e ✓ feita. As feitas ficam guardadas em **Feitas** dentro de cada categoria (o histórico). Filtros (pendentes, feitas, favoritas, com prazo, atrasadas), busca e ordem; **⚙** muda a ordem das categorias, renomeia e exclui. **Subtarefas**: cada tarefa pode ter partes menores — **soltas** (padrão, em qualquer ordem) ou **em etapas** (cada uma só pode ser marcada depois da anterior; ↑ ↓ no cadastro mudam a ordem). Feita a última, a tarefa fica feita. |
@@ -99,6 +99,8 @@ borda mostra que tem mais).
   - **Colocar o novo depois** (no primeiro horário livre);
   - **Manter sobreposto** (listrado, com ⚠);
   - **Cancelar** volta como estava. Em **Ajustes** dá para fixar uma dessas respostas e não ser mais perguntado.
+  - Vale também para corrigir o que já passou (ex.: às 11h, puxar o fim de "Dormir" até 9:30 encurta a terapia das 9h,
+    mesmo já feita). Só fica de fora o que foi marcado como "não aconteceu".
 - **Adiantar (fechar espaço)**: se você encurta algo (o trajeto previsto para 45 min levou 20), aparece no próprio
   espaço livre um botão "**↑ Adiantar** · 25 min livres", com as opções **adiantar só o próximo item** ou
   **adiantar tudo o que vem depois** naquele dia (o × some com ele). Tocar num horário vazio antes de um item
@@ -240,6 +242,7 @@ node tests/v18.cjs               # Dia | Afazeres, regiões, ficha do local (vis
 node tests/v19.cjs               # ficha do local redesenhada e cadastro (lista de regiões flutuante)
 node tests/v20.cjs               # filtros em menus, com região e sub-região
 node tests/v21.cjs               # To do: subtarefas soltas e em etapas
+node tests/v22.cjs               # 👍 Gostei / 👎 Não gostei; encurtar o vizinho ao corrigir o passado
 ```
 
 Estrutura:

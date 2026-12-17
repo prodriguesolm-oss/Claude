@@ -95,7 +95,8 @@ test('detecta conflito e ignora itens concluídos', () => {
   const now = T(MON, '08:00');
   const occs = expand(s, T(TUE, '00:00'), T('2026-11-18', '00:00'), now);
   const cand = { key: 'new', start: T(TUE, '10:15'), end: T(TUE, '10:45') };
-  const keys = findConflicts(occs, cand).map((o) => o.key).sort();
+  // "Antigo" foi marcado como feito antes de acontecer (fim depois de agora): fica de fora
+  const keys = findConflicts(occs, cand, now).map((o) => o.key).sort();
   assert.deepEqual(keys, ['commitment:c1:s1|2026-11-17', 'event:e1']);
 });
 
@@ -280,7 +281,7 @@ test('cascata: não mexe em itens de outro dia, nem no que já estava sobreposto
     mk('amanha', TUE, '00:00', '01:00'),
   ];
   const prev = { start: T(MON, '10:00'), end: T(MON, '13:00') };
-  const virada = planCascade(occs, { key: 'x', start: T(MON, '10:00'), end: T(TUE, '00:30') }, { until: T(TUE, '00:00'), prev });
+  const virada = planCascade(occs, { key: 'x', start: T(MON, '10:00'), end: T(TUE, '00:30') }, { until: T(TUE, '00:00'), prev, now: T(MON, '09:00') });
   assert.deepEqual(virada, []);
 });
 
@@ -445,4 +446,21 @@ test('editar e depois excluir: o passado (da regra antiga) continua', () => {
   // o app encerra (não apaga) quando há versões anteriores — mesmo que a regra nova ainda não tenha acontecido
   const ended = { ...edited, past: [...edited.past, { ...ruleOf(edited), until: t1 + 60e3 }], ended: true };
   assert.deepEqual(tueTimes(ended, t1 + 120e3), ['2026-11-17 10:00']);
+});
+
+test('conflitos: corrigir o passado também encurta o vizinho já feito (não o "não aconteceu")', async () => {
+  const { planTrim, findConflicts } = await import('../js/schedule.js');
+  const H = 3600e3;
+  const base = Date.now() - 10 * H; // tudo já passou
+  const terapia = { key: 'commitment:t:1', kind: 'commitment', title: 'Terapia', start: base + 1 * H, end: base + 2 * H, status: 'done' };
+  const faltou = { key: 'item:x', kind: 'item', title: 'Faltou', start: base + 1 * H, end: base + 2 * H, status: 'missed' };
+  const cand = { key: 'commitment:d:1', start: base - 8 * H, end: base + 1.5 * H }; // "dormi até 1h30 depois"
+  assert.deepEqual(findConflicts([terapia, faltou], cand).map((o) => o.title), ['Terapia']);
+  const moves = planTrim([terapia, faltou], cand);
+  assert.equal(moves.length, 1);
+  assert.equal(moves[0].start, base + 1.5 * H);
+  assert.equal(moves[0].end, base + 2 * H);
+  // marcado como feito antes de terminar (o fim ainda é futuro): fica de fora
+  const cedo = { ...terapia, key: 'event:e', start: Date.now() - H, end: Date.now() + H };
+  assert.equal(findConflicts([cedo], { key: 'new', start: Date.now(), end: Date.now() + 2 * H }).length, 0);
 });
