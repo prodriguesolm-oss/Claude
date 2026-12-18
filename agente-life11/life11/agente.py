@@ -95,6 +95,7 @@ class Agente:
         self.simular = simular
         self.anexo_manual = anexo_manual
         self.caminho_log = caminho_log
+        self._cmd = None
 
     # ------------------------------------------------------------------
     def executar(self, hoje: date) -> Resultado:
@@ -148,7 +149,8 @@ class Agente:
         )
 
         # 3) CMD
-        with self.abrir_cmd() as cmd:
+        self._cmd = self.abrir_cmd()
+        with self._cmd as cmd:
             cmd.abrir_serie()
             serie = cmd.ler_serie()
             if not serie:
@@ -206,9 +208,10 @@ class Agente:
             titulo = "[SIMULAÇÃO] " + titulo
             self.log.info("SIMULAÇÃO: e-mail não enviado: %s", titulo)
             return
+        anexos = [self.caminho_log] if self.caminho_log else []
+        anexos += [a for a in getattr(self._cmd, "arquivos_diagnostico", []) if str(a).endswith(".png")]
         try:
-            self.notificar(f"{n.prefixo_assunto} {titulo}", res.relatorio(),
-                           [self.caminho_log] if self.caminho_log else [])
+            self.notificar(f"{n.prefixo_assunto} {titulo}", res.relatorio(), anexos)
             self.log.info("Aviso enviado por e-mail: %s", titulo)
         except Exception as e:
             self.log.error("Não consegui enviar o e-mail de aviso: %s", e)

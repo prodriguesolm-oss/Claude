@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import argparse
 import sys
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from . import config as config_mod
 from . import credenciais, registro
@@ -44,7 +45,7 @@ def main(argv=None) -> int:
         return 0
 
     log, caminho_log = registro.configurar(cfg.pasta_logs)
-    hoje = args.data or date.today()
+    hoje = args.data or datetime.now(ZoneInfo(cfg.geral.fuso_horario)).date()
 
     from .cmd_site import SessaoCMD
 
@@ -60,15 +61,36 @@ def main(argv=None) -> int:
         com_valor = [l for l in serie if l.valor_atual is not None]
         print(f"Linhas lidas: {len(serie)} | com valor: {len(com_valor)} | "
               f"com campo 'Novo Valor': {sum(l.editavel for l in serie)} | separador: '{cmd.separador}'")
-        for l in serie[-15:]:
+        for l in sorted(serie, key=lambda l: l.data)[-15:]:
             print(f"  {l.data:%d/%m/%Y}  atual='{l.texto_atual}'  campo={'sim' if l.editavel else 'NÃO'} {l.nome_campo}")
         print("Print e HTML da página:", *map(str, arquivos), sep="\n  ")
         return 0
 
-    from . import outlook
+    if cfg.nuvem:
+        from .graph import ClienteGraph, MarcacaoPorEmail
 
-    def buscar_email():
-        return outlook.buscar_email_mais_recente(cfg.email, cfg.pasta_anexos, log)
+        graph = ClienteGraph(cfg.graph, log, cfg.geral.fuso_horario)
+
+        def buscar_email():
+            return graph.buscar_email_mais_recente(cfg.email, cfg.pasta_anexos)
+
+        def enviar(destinatarios, assunto, corpo, anexos=()):
+            graph.enviar_email(destinatarios, assunto, corpo, anexos)
+
+        def criar_marcador():
+            return MarcacaoPorEmail(graph, cfg.graph, log).marcar
+    else:
+        from . import outlook
+
+        def buscar_email():
+            return outlook.buscar_email_mais_recente(cfg.email, cfg.pasta_anexos, log)
+
+        def enviar(destinatarios, assunto, corpo, anexos=()):
+            outlook.enviar_email(destinatarios, assunto, corpo, anexos)
+
+        def criar_marcador():
+            from .rotinas import PlanilhaRotinasExcel
+            return PlanilhaRotinasExcel(cfg.rotinas, log).marcar
 
     if args.testar_email:
         from .planilha_precos import ler_precos
@@ -87,14 +109,13 @@ def main(argv=None) -> int:
         return 0
 
     from .agente import Agente
-    from .rotinas import PlanilhaRotinasExcel
 
     agente = Agente(
         cfg, log,
         buscar_email=buscar_email,
         abrir_cmd=abrir_cmd,
-        marcar_rotina=PlanilhaRotinasExcel(cfg.rotinas, log).marcar,
-        notificar=lambda assunto, corpo, anexos: outlook.enviar_email(
+        marcar_rotina=criar_marcador(),
+        notificar=lambda assunto, corpo, anexos: enviar(
             cfg.notificacao.destinatarios, assunto, corpo, anexos),
         simular=args.simular,
         anexo_manual=Path(args.anexo) if args.anexo else None,

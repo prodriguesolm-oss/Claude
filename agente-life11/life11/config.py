@@ -1,6 +1,7 @@
 """Leitura do arquivo de configuração (config.toml)."""
 from __future__ import annotations
 
+import os
 import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
@@ -11,6 +12,28 @@ CONFIG_PADRAO = PASTA_PROJETO / "config.toml"
 
 class ErroConfig(Exception):
     pass
+
+
+PREFIXO_AMBIENTE = "LIFE11__"  # ex.: LIFE11__EMAIL__REMETENTE sobrepõe [email] remetente
+
+
+@dataclass
+class ConfigGeral:
+    pasta_dados: str = "dados"
+    # "local": Outlook + Excel do Windows; "nuvem": Microsoft Graph + Power Automate
+    modo: str = "local"
+    fuso_horario: str = "America/Sao_Paulo"
+
+
+@dataclass
+class ConfigGraph:
+    """Acesso ao Microsoft 365 pela API Graph (modo nuvem)."""
+    tenant_id: str = ""
+    client_id: str = ""
+    caixa: str = ""  # e-mail da caixa onde chegam as planilhas e de onde saem os avisos
+    assunto_marcacao: str = "[Agente LIFE11] MARCAR ROTINA"
+    url_login: str = "https://login.microsoftonline.com"
+    url_graph: str = "https://graph.microsoft.com/v1.0"
 
 
 @dataclass
@@ -46,7 +69,7 @@ class ConfigCMD:
 
 @dataclass
 class ConfigRotinas:
-    caminho: str
+    caminho: str = ""  # só no modo local (no modo nuvem quem marca é o Power Automate)
     aba: str = "Rotinas Semanais"
     texto_rotina: str = "Precificação LIFE11"
     coluna_descricao: str = "B"
@@ -74,6 +97,8 @@ class ConfigNotificacao:
 
 @dataclass
 class Config:
+    geral: ConfigGeral
+    graph: ConfigGraph
     email: ConfigEmail
     planilha_precos: ConfigPlanilhaPrecos
     cmd: ConfigCMD
@@ -81,6 +106,10 @@ class Config:
     regras: ConfigRegras
     notificacao: ConfigNotificacao
     pasta_dados: Path
+
+    @property
+    def nuvem(self) -> bool:
+        return self.geral.modo == "nuvem"
 
     @property
     def pasta_logs(self) -> Path:
@@ -106,30 +135,74 @@ def _montar(cls, dados: dict, secao: str):
         raise ErroConfig(f"[{secao}] configuração incompleta: {e}") from None
 
 
-def carregar(caminho: Path | str | None = None) -> Config:
+def _converter(valor: str, tipo: str):
+    tipo = str(tipo)
+    if tipo == "bool":
+        return valor.strip().lower() in ("1", "true", "sim", "s", "yes")
+    if tipo == "int":
+        return int(valor)
+    if tipo == "float":
+        return float(valor.replace(",", "."))
+    if tipo.startswith("list"):
+        return [v.strip() for v in valor.replace(",", ";").split(";") if v.strip()]
+    return valor
+
+
+_SECOES = {
+    "geral": ConfigGeral, "graph": ConfigGraph, "email": ConfigEmail,
+    "planilha_precos": ConfigPlanilhaPrecos, "cmd": ConfigCMD, "rotinas": ConfigRotinas,
+    "regras": ConfigRegras, "notificacao": ConfigNotificacao,
+}
+
+
+def aplicar_ambiente(bruto: dict, ambiente=None) -> dict:
+    """Variáveis LIFE11__SECAO__CHAVE sobrepõem o config.toml (usado na nuvem)."""
+    ambiente = os.environ if ambiente is None else ambiente
+    for nome, valor in ambiente.items():
+        if not nome.startswith(PREFIXO_AMBIENTE):
+            continue
+        partes = nome[len(PREFIXO_AMBIENTE):].lower().split("__")
+        if len(partes) != 2 or partes[0] not in _SECOES:
+            raise ErroConfig(f"Variável de ambiente não reconhecida: {nome}")
+        secao, chave = partes
+        tipos = {f.name: f.type for f in fields(_SECOES[secao])}
+        if chave not in tipos:
+            raise ErroConfig(f"Variável de ambiente não reconhecida: {nome}")
+        bruto.setdefault(secao, {})[chave] = _converter(valor, tipos[chave])
+    return bruto
+
+
+def carregar(caminho: Path | str | None = None, ambiente=None) -> Config:
     caminho = Path(caminho) if caminho else CONFIG_PADRAO
-    if not caminho.exists():
+    ambiente = os.environ if ambiente is None else ambiente
+    tem_ambiente = any(n.startswith(PREFIXO_AMBIENTE) for n in ambiente)
+    bruto: dict = {}
+    if caminho.exists():
+        dados = caminho.read_bytes()
+        try:
+            texto = dados.decode("utf-8-sig")  # aceita arquivo salvo com BOM pelo Bloco de Notas
+        except UnicodeDecodeError:
+            texto = dados.decode("cp1252")    # salvo como ANSI
+        try:
+            bruto = tomllib.loads(texto)
+        except tomllib.TOMLDecodeError as e:
+            raise ErroConfig(f"config.toml inválido: {e}") from None
+    elif not tem_ambiente:
         raise ErroConfig(
             f"Arquivo de configuração não encontrado: {caminho}. "
             "Copie config.example.toml para config.toml e preencha."
         )
-    dados = caminho.read_bytes()
-    try:
-        texto = dados.decode("utf-8-sig")  # aceita arquivo salvo com BOM pelo Bloco de Notas
-    except UnicodeDecodeError:
-        texto = dados.decode("cp1252")    # salvo como ANSI
-    try:
-        bruto = tomllib.loads(texto)
-    except tomllib.TOMLDecodeError as e:
-        raise ErroConfig(f"config.toml inválido: {e}") from None
-    return de_dicionario(bruto, base=caminho.parent)
+    return de_dicionario(aplicar_ambiente(bruto, ambiente), base=caminho.parent)
 
 
 def de_dicionario(bruto: dict, base: Path = PASTA_PROJETO) -> Config:
-    pasta = Path(bruto.get("geral", {}).get("pasta_dados", "dados"))
+    geral = _montar(ConfigGeral, bruto.get("geral", {}), "geral")
+    pasta = Path(geral.pasta_dados)
     if not pasta.is_absolute():
         pasta = base / pasta
     cfg = Config(
+        geral=geral,
+        graph=_montar(ConfigGraph, bruto.get("graph", {}), "graph"),
         email=_montar(ConfigEmail, bruto.get("email", {}), "email"),
         planilha_precos=_montar(ConfigPlanilhaPrecos, bruto.get("planilha_precos", {}), "planilha_precos"),
         cmd=_montar(ConfigCMD, bruto.get("cmd", {}), "cmd"),
@@ -138,11 +211,18 @@ def de_dicionario(bruto: dict, base: Path = PASTA_PROJETO) -> Config:
         notificacao=_montar(ConfigNotificacao, bruto.get("notificacao", {}), "notificacao"),
         pasta_dados=pasta,
     )
-    for texto, nome in [
-        (cfg.email.remetente, "email.remetente"),
-        (cfg.cmd.url_serie, "cmd.url_serie"),
-        (cfg.rotinas.caminho, "rotinas.caminho"),
-    ]:
+    if geral.modo not in ("local", "nuvem"):
+        raise ErroConfig("[geral] modo deve ser \"local\" ou \"nuvem\"")
+    obrigatorios = [(cfg.email.remetente, "email.remetente"), (cfg.cmd.url_serie, "cmd.url_serie")]
+    if cfg.nuvem:
+        obrigatorios += [(cfg.graph.tenant_id, "graph.tenant_id"), (cfg.graph.client_id, "graph.client_id"),
+                         (cfg.graph.caixa, "graph.caixa")]
+    else:
+        obrigatorios += [(cfg.rotinas.caminho, "rotinas.caminho")]
+    for texto, nome in obrigatorios:
         if not texto or texto.startswith("<"):
-            raise ErroConfig(f"Preencha {nome} no config.toml")
+            secao, chave = nome.split(".")
+            raise ErroConfig(
+                f"Preencha {nome} (no config.toml ou na variável {PREFIXO_AMBIENTE}{secao.upper()}__{chave.upper()})"
+            )
     return cfg

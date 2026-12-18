@@ -14,8 +14,9 @@ USUARIO, SENHA = "teste", "segredo"
 
 
 class EstadoCMD:
-    def __init__(self, valores: dict[str, str]):
+    def __init__(self, valores: dict[str, str], layout: str = "tabela"):
         self.valores = dict(valores)  # "dd/mm/aaaa" -> texto exibido ("nd" ou número)
+        self.layout = layout          # "tabela" (genérico) ou "cmd" (igual ao site real)
         self.envios: list[dict] = []
         self.logins = 0
 
@@ -52,6 +53,35 @@ def _pagina_serie(estado: EstadoCMD, mensagem=""):
 </td></tr></table></body></html>"""
 
 
+def _pagina_serie_cmd(estado: EstadoCMD, mensagem=""):
+    """Mesmo formato do CMD real: linhas em <div>, data em campo oculto data_valorN."""
+    linhas = []
+    itens = sorted(estado.valores.items(), key=lambda kv: kv[0][6:] + kv[0][3:5] + kv[0][:2], reverse=True)
+    for n, (data, valor) in zip(range(len(itens), 0, -1), itens):
+        linhas.append(
+            f'<br clear="all"><div style="float: left; width: 90px;"><label>{data}</label></div>'
+            f'<div style="display:none;"><div><label for="data_valor{n}"></label></div>'
+            f'<div><input type="text" value="{data}" name="data_valor{n}" size="1"></div></div>'
+            f'<div style="float: left; width: 190px; text-align: right;"><label>{html.escape(valor)}</label></div>'
+            f'<div style="float: left; width: 0px;"><label for="novo_valor{n}"></label></div>'
+            f'<div style="float: left;"><input type="text" value="" name="novo_valor{n}" class="precos"></div>'
+        )
+    return f"""<html><body><div class="menu">Fixed Income Screener 11/12/2026</div>
+<div id="aviso">{mensagem}</div>
+<form name="MinhaSerie001" action="#" method="POST" enctype="multipart/form-data">
+<table id="TABLE_8"><tbody><tr><th>Série de Preços: X</th></tr><tr><td>
+  <div><label>Data</label></div><div><label>Valor Atual</label></div><div><label>Novo Valor</label></div>
+  <div><input type="submit" name="CRIA_SALVA_SERIE" id="CRIA_SALVA_SERIE" value="Salvar" onclick=""></div>
+  {''.join(linhas)}
+</td></tr></tbody></table></form>
+<script>
+  if (false) {{ data_json.status == 'sucesso' }}
+  document.getElementById('CRIA_SALVA_SERIE').addEventListener('click', function (e) {{
+    if (!confirm("Esta operação pode recotizar as carteiras que possuem a série. Deseja continuar?")) e.preventDefault();
+  }});
+</script></body></html>"""
+
+
 def criar_servidor(estado: EstadoCMD):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -72,13 +102,23 @@ def criar_servidor(estado: EstadoCMD):
 
         def _form(self):
             n = int(self.headers.get("Content-Length") or 0)
-            return {k: v[0] for k, v in parse_qs(self.rfile.read(n).decode("utf-8")).items()}
+            bruto = self.rfile.read(n)
+            tipo = self.headers.get("Content-Type", "")
+            if tipo.startswith("multipart/form-data"):
+                from email.parser import BytesParser
+                from email.policy import default
+                msg = BytesParser(policy=default).parsebytes(
+                    b"Content-Type: " + tipo.encode() + b"\r\n\r\n" + bruto)
+                return {parte.get_param("name", header="content-disposition"): parte.get_content().strip()
+                        for parte in msg.iter_parts()}
+            return {k: v[0] for k, v in parse_qs(bruto.decode("utf-8")).items()}
 
         def do_GET(self):
             if self.path.startswith("/MinhaSerie001.php"):
                 if not self._logado():
                     return self._responder("", {"Location": "/login.php"}, 302)
-                return self._responder(_pagina_serie(estado))
+                pagina = _pagina_serie_cmd if estado.layout == "cmd" else _pagina_serie
+                return self._responder(pagina(estado))
             if self.path.startswith("/login.php"):
                 return self._responder(_pagina_login())
             return self._responder("<html><body>Início</body></html>")
@@ -93,6 +133,12 @@ def criar_servidor(estado: EstadoCMD):
             if self.path.startswith("/MinhaSerie001.php"):
                 if not self._logado():
                     return self._responder("", {"Location": "/login.php"}, 302)
+                if estado.layout == "cmd":
+                    novos = {form[f"data_valor{k[10:]}"]: v for k, v in form.items()
+                             if k.startswith("novo_valor") and v.strip()}
+                    estado.envios.append(novos)
+                    estado.valores.update(novos)
+                    return self._responder(_pagina_serie_cmd(estado, "Cotas atualizadas com sucesso!"))
                 novos = {k: v for k, v in form.items() if k.startswith("valor_") and v.strip()}
                 estado.envios.append(novos)
                 for k, v in novos.items():

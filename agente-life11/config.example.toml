@@ -4,6 +4,15 @@
 [geral]
 # Pasta para anexos baixados, logs e prints de diagnóstico (relativa à pasta do projeto)
 pasta_dados = "dados"
+modo = "local"                    # "local" (Outlook/Excel do Windows) ou "nuvem" (Graph + Power Automate)
+fuso_horario = "America/Sao_Paulo"
+
+# Só no modo nuvem. Na nuvem, prefira as variáveis LIFE11__GRAPH__TENANT_ID etc.
+[graph]
+tenant_id = ""
+client_id = ""
+caixa = ""                        # e-mail da caixa onde chegam as planilhas
+assunto_marcacao = "[Agente LIFE11] MARCAR ROTINA"
 
 [email]
 remetente = "<e-mail do administrador que envia a planilha>"
@@ -24,6 +33,7 @@ casas_decimais = -1               # -1 = digita todas as casas da planilha
 timeout_segundos = 60
 
 [rotinas]
+# (Só no modo local; na nuvem quem marca a planilha é o fluxo do Power Automate.)
 # Caminho da planilha de rotinas. O mais seguro: abra a planilha no Excel do
 # computador, Arquivo > Informações > "Copiar caminho", e cole aqui.
 # Também serve o caminho da pasta sincronizada do OneDrive/SharePoint.

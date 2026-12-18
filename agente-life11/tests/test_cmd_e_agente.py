@@ -154,3 +154,20 @@ def test_leitura_da_tabela(cmd_falso, tmp_path):
     assert all(l.editavel for l in serie)
     assert all(l.nome_campo.startswith("valor_") for l in serie)   # não confundiu com o checkbox
     assert estado.logins == 1
+
+
+def test_rotina_completa_no_layout_real_do_cmd(tmp_path):
+    estado = _estado_inicial()
+    estado.layout = "cmd"
+    servidor, url = criar_servidor(estado)
+    try:
+        cfg = _cfg(tmp_path, url)
+        anexo = criar_planilha_precos(tmp_path / "cota.xlsx", cotas_dezembro())
+        marcas, avisos = [], []
+        res = _agente(cfg, tmp_path, anexo, marcas, avisos).executar(date(2026, 12, 18))
+        assert res.ok and not res.problemas, res.relatorio()
+        assert estado.envios == [{"14/12/2026": "101,1604928", "15/12/2026": "101,1728384",
+                                  "16/12/2026": "101,185184"}]
+        assert marcas == [(date(2026, 12, 18), True, date(2026, 12, 16))]
+    finally:
+        servidor.shutdown()

@@ -15,13 +15,17 @@ def obter(servico: str) -> tuple[str, str]:
     senha = os.environ.get("LIFE11_CMD_SENHA")
     if usuario and senha:
         return usuario, senha
-    import keyring
+    try:
+        import keyring
 
-    usuario = keyring.get_password(servico, "usuario")
-    senha = keyring.get_password(servico, "senha")
+        usuario = keyring.get_password(servico, "usuario")
+        senha = keyring.get_password(servico, "senha")
+    except Exception:
+        usuario = senha = None
     if not usuario or not senha:
         raise ErroConfig(
-            "Credenciais do CMD não configuradas. Rode: python -m life11 --configurar-credenciais"
+            "Credenciais do CMD não configuradas. No computador: python -m life11 --configurar-credenciais. "
+            "Na nuvem: variáveis LIFE11_CMD_USUARIO e LIFE11_CMD_SENHA nas configurações do ambiente."
         )
     return usuario, senha
 
