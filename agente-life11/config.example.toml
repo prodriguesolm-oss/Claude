@@ -1,0 +1,47 @@
+# Copie este arquivo para config.toml e preencha os campos marcados com <...>.
+# A SENHA do CMD NÃO vai aqui: rode "python -m life11 --configurar-credenciais".
+
+[geral]
+# Pasta para anexos baixados, logs e prints de diagnóstico (relativa à pasta do projeto)
+pasta_dados = "dados"
+
+[email]
+remetente = "<e-mail do administrador que envia a planilha>"
+assunto_contem = "LIFE"           # o assunto costuma ser "COTA FII LIFE – <data>"
+dias_busca = 30                   # sem e-mail nesse período = problema
+
+[planilha_precos]
+aba = "Diário"
+coluna_data = "A"
+coluna_cota = "B"
+
+[cmd]
+url_serie = "<link da página de atualização da série no CMD (MinhaSerie001.php?...&operacao=atualizar...)>"
+navegador = "msedge"              # usa o Edge já instalado no Windows ("chrome" também serve)
+headless = true                   # false = mostra o navegador trabalhando (útil no 1º teste)
+separador_decimal = "auto"        # "auto", "," ou "."
+casas_decimais = -1               # -1 = digita todas as casas da planilha
+timeout_segundos = 60
+
+[rotinas]
+# Caminho da planilha de rotinas. O mais seguro: abra a planilha no Excel do
+# computador, Arquivo > Informações > "Copiar caminho", e cole aqui.
+# Também serve o caminho da pasta sincronizada do OneDrive/SharePoint.
+caminho = "<https://<empresa>.sharepoint.com/.../Planilha de Rotinas.xlsx>"
+aba = "Rotinas Semanais"
+texto_rotina = "Precificação LIFE11"
+coluna_descricao = "B"
+coluna_status = "C"
+coluna_obs = "D"
+simbolo_ok = "✔"
+simbolo_falha = "✖"
+
+[regras]
+limite_dias_uteis = 7             # último preço recebido mais antigo que isso = ✖
+variacao_maxima_pct = 5.0         # variação diária maior que isso bloqueia a gravação
+janela_conferencia = 10           # últimas datas já gravadas que são conferidas contra a planilha
+
+[notificacao]
+destinatarios = []                # vazio = envia para o próprio usuário do Outlook
+enviar_quando_ok = false          # true = manda também um resumo nos dias sem problema
+prefixo_assunto = "[Agente LIFE11]"

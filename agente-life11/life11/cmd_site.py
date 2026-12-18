@@ -1,0 +1,300 @@
+"""Automação da página de atualização de série do CMD (ComDinheiro) com Playwright.
+
+A página não tem API documentada para isso, então o agente faz o que uma
+pessoa faria: entra com usuário e senha, lê a tabela (Data / Valor atual /
+Novo Valor), digita os preços nas linhas "nd", clica em Salvar, confirma o
+aviso de recotização e espera a mensagem de sucesso.
+
+Os seletores são genéricos (procuram a tabela pelo formato das datas e o
+botão pelo texto "Salvar"), para resistir a pequenas mudanças de layout.
+Use `python -m life11 --inspecionar` para ver o que o agente enxerga.
+"""
+from __future__ import annotations
+
+import time
+from datetime import date, datetime
+from decimal import Decimal
+from pathlib import Path
+
+from .config import ConfigCMD
+from .numeros import detectar_separador, formatar, para_decimal
+from .planilha_precos import para_data
+from .plano import LinhaSerie
+
+
+class ErroCMD(Exception):
+    pass
+
+
+_JS_LER_TABELA = r"""
+() => {
+  const reData = /^\s*(\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2})\s*$/;
+  const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const editavel = el => {
+    const t = (el.getAttribute('type') || 'text').toLowerCase();
+    return ['text', 'number', 'tel', ''].includes(t) && !el.disabled && !el.readOnly;
+  };
+  // Coluna "Novo Valor" e "Valor Atual" pelo cabeçalho, quando existir.
+  let colNovo = -1, colAtual = -1;
+  for (const cel of document.querySelectorAll('th, td')) {
+    const t = norm(cel.innerText).trim();
+    if (t.length > 40) continue;
+    if (colNovo < 0 && /novo\s*valor/.test(t)) colNovo = cel.cellIndex;
+    else if (colAtual < 0 && /valor\s*atual|^valor$/.test(t)) colAtual = cel.cellIndex;
+  }
+  const saida = [];
+  document.querySelectorAll('tr').forEach((tr, i) => {
+    const cels = Array.from(tr.cells || []);
+    if (cels.length < 2) return;
+    let iData = -1, txtData = null;
+    for (let k = 0; k < cels.length; k++) {
+      const t = (cels[k].innerText || '').trim();
+      if (reData.test(t)) { iData = k; txtData = t; break; }
+    }
+    if (iData < 0) return;
+    let campo = null;
+    if (colNovo >= 0 && cels[colNovo]) {
+      campo = Array.from(cels[colNovo].querySelectorAll('input')).find(editavel) || null;
+    }
+    if (!campo) {
+      const todos = Array.from(tr.querySelectorAll('input')).filter(editavel);
+      campo = todos.length ? todos[todos.length - 1] : null;
+    }
+    let atual = null;
+    if (colAtual >= 0 && colAtual !== iData && cels[colAtual] &&
+        !cels[colAtual].querySelector('input')) {
+      const t = (cels[colAtual].innerText || '').trim();
+      if (!reData.test(t)) atual = t;
+    }
+    if (atual === null) {
+      atual = '';
+      for (let k = iData + 1; k < cels.length; k++) {
+        if (cels[k].querySelector('input, select, button')) continue;
+        const t = (cels[k].innerText || '').trim();
+        if (t !== '') { atual = t; break; }
+      }
+    }
+    let marcador = null;
+    if (campo) { marcador = 'l' + i; campo.setAttribute('data-agente-life11', marcador); }
+    saida.push({data: txtData, atual: atual, marcador: marcador,
+                nome: campo ? (campo.name || campo.id || '') : ''});
+  });
+  return saida;
+}
+"""
+
+_SEL_SALVAR = (
+    'input[type="submit"][value*="Salvar" i], input[type="button"][value*="Salvar" i], '
+    'button:has-text("Salvar"), a:has-text("Salvar")'
+)
+_SEL_USUARIO = 'input[type="text"], input[type="email"], input:not([type])'
+_SEL_ENTRAR = (
+    'button[type="submit"], input[type="submit"], input[type="image"], '
+    'button:has-text("Entrar"), button:has-text("Login"), a:has-text("Entrar")'
+)
+
+
+class SessaoCMD:
+    def __init__(self, cfg: ConfigCMD, usuario: str, senha: str, pasta_diagnostico: Path, log):
+        self.cfg = cfg
+        self._usuario = usuario
+        self._senha = senha
+        self.pasta_diagnostico = pasta_diagnostico
+        self.log = log
+        self.timeout_ms = cfg.timeout_segundos * 1000
+        self.dialogos: list[str] = []
+        self._aceitar_dialogos = False
+        self.frame = None
+        self.separador = "."
+        self._pw = self._navegador = self.page = None
+
+    # ---------------------------------------------------------------- ciclo
+    def __enter__(self):
+        from playwright.sync_api import sync_playwright
+
+        self._pw = sync_playwright().start()
+        opcoes = {"headless": self.cfg.headless}
+        if self.cfg.caminho_navegador:
+            opcoes["executable_path"] = self.cfg.caminho_navegador
+        elif self.cfg.navegador in ("msedge", "chrome"):
+            opcoes["channel"] = self.cfg.navegador
+        self._navegador = self._pw.chromium.launch(**opcoes)
+        contexto = self._navegador.new_context(locale="pt-BR", viewport={"width": 1400, "height": 900})
+        self.page = contexto.new_page()
+        self.page.set_default_timeout(self.timeout_ms)
+        self.page.on("dialog", self._ao_dialogo)
+        return self
+
+    def __exit__(self, tipo, erro, tb):
+        if erro is not None and self.page is not None:
+            try:
+                arquivos = self.salvar_diagnostico("erro")
+                self.log.error("Diagnóstico do CMD salvo em: %s", ", ".join(map(str, arquivos)))
+            except Exception as e:  # pragma: no cover
+                self.log.warning("Não consegui salvar diagnóstico do CMD: %s", e)
+        try:
+            if self._navegador:
+                self._navegador.close()
+        finally:
+            if self._pw:
+                self._pw.stop()
+        return False
+
+    def _ao_dialogo(self, dialogo):
+        self.dialogos.append(dialogo.message)
+        self.log.info("Aviso do CMD: %s", dialogo.message)
+        if self._aceitar_dialogos or dialogo.type == "alert":
+            dialogo.accept()
+        else:
+            dialogo.dismiss()
+
+    # ---------------------------------------------------------------- login
+    def _campo_senha_visivel(self):
+        for fr in self.page.frames:
+            try:
+                campos = fr.locator('input[type="password"]')
+                for i in range(campos.count()):
+                    if campos.nth(i).is_visible():
+                        return fr, campos.nth(i)
+            except Exception:
+                continue
+        return None, None
+
+    def _aguardar_carregar(self):
+        try:
+            self.page.wait_for_load_state("networkidle", timeout=self.timeout_ms)
+        except Exception:
+            pass
+
+    def _entrar(self, fr, campo_senha):
+        self.log.info("Fazendo login no CMD")
+        form = campo_senha.locator("xpath=ancestor::form[1]")
+        escopo = form if form.count() else fr.locator("body")
+        candidatos = escopo.locator(_SEL_USUARIO)
+        campo_usuario = next(
+            (candidatos.nth(i) for i in range(candidatos.count()) if candidatos.nth(i).is_visible()),
+            None,
+        )
+        if campo_usuario is None:
+            raise ErroCMD("Não encontrei o campo de usuário na tela de login do CMD.")
+        campo_usuario.fill(self._usuario)
+        campo_senha.fill(self._senha)
+        botoes = escopo.locator(_SEL_ENTRAR)
+        botao = next((botoes.nth(i) for i in range(botoes.count()) if botoes.nth(i).is_visible()), None)
+        if botao is not None:
+            botao.click()
+        else:
+            campo_senha.press("Enter")
+        self._aguardar_carregar()
+
+    def abrir_serie(self):
+        self.page.goto(self.cfg.url_serie, wait_until="domcontentloaded")
+        self._aguardar_carregar()
+        fr, senha = self._campo_senha_visivel()
+        if senha is not None:
+            self._entrar(fr, senha)
+            self.page.goto(self.cfg.url_serie, wait_until="domcontentloaded")
+            self._aguardar_carregar()
+            if self._campo_senha_visivel()[1] is not None:
+                raise ErroCMD("Login no CMD falhou: a tela de login continua aparecendo (usuário/senha?).")
+
+    # ---------------------------------------------------------------- leitura
+    def ler_serie(self) -> list[LinhaSerie]:
+        melhor_frame, melhor = None, []
+        for fr in self.page.frames:
+            try:
+                linhas = fr.evaluate(_JS_LER_TABELA)
+            except Exception:
+                continue
+            if len(linhas) > len(melhor):
+                melhor_frame, melhor = fr, linhas
+        self.frame = melhor_frame
+        if self.cfg.separador_decimal in (",", "."):
+            self.separador = self.cfg.separador_decimal
+        else:
+            self.separador = detectar_separador(l["atual"] for l in melhor)
+        serie = []
+        for bruto in melhor:
+            d = para_data(bruto["data"])
+            if d is None:
+                continue
+            serie.append(LinhaSerie(
+                data=d,
+                valor_atual=para_decimal(bruto["atual"], self.separador),
+                texto_atual=bruto["atual"],
+                marcador=bruto["marcador"],
+                nome_campo=bruto["nome"],
+            ))
+        self.log.info("CMD: %d linhas lidas na tabela da série (separador decimal '%s')",
+                      len(serie), self.separador)
+        return serie
+
+    # ---------------------------------------------------------------- gravação
+    def preencher_e_salvar(self, itens: list[tuple[date, Decimal]]):
+        por_data = {l.data: l for l in self.ler_serie()}
+        for d, valor in itens:
+            linha = por_data.get(d)
+            if linha is None or not linha.editavel:
+                raise ErroCMD(f"Campo 'Novo Valor' de {d:%d/%m/%Y} não encontrado na página.")
+            texto = formatar(valor, self.separador, self.cfg.casas_decimais)
+            campo = self.frame.locator(f'[data-agente-life11="{linha.marcador}"]')
+            campo.fill(texto)
+            campo.dispatch_event("change")
+            lido = campo.input_value()
+            if para_decimal(lido, self.separador) != para_decimal(texto, self.separador):
+                raise ErroCMD(f"O campo de {d:%d/%m/%Y} ficou com '{lido}' em vez de '{texto}'.")
+            self.log.info("CMD: %s <- %s", d.strftime("%d/%m/%Y"), texto)
+
+        botao = self._botao_salvar()
+        self.dialogos.clear()
+        self._aceitar_dialogos = True
+        try:
+            botao.click()
+            self._aguardar_sucesso()
+        finally:
+            self._aceitar_dialogos = False
+        if not any("recotizar" in m.lower() for m in self.dialogos):
+            self.log.warning("O CMD não mostrou o aviso de recotização esperado (avisos: %s)", self.dialogos)
+
+    def _botao_salvar(self):
+        frames = [self.frame] + [f for f in self.page.frames if f is not self.frame]
+        for fr in frames:
+            if fr is None:
+                continue
+            botoes = fr.locator(_SEL_SALVAR)
+            for i in range(botoes.count()):
+                if botoes.nth(i).is_visible():
+                    return botoes.nth(i)
+        raise ErroCMD("Não encontrei o botão 'Salvar' na página do CMD.")
+
+    def _aguardar_sucesso(self):
+        limite = time.monotonic() + self.timeout_ms / 1000
+        while time.monotonic() < limite:
+            if any("sucesso" in m.lower() for m in self.dialogos):
+                return
+            for fr in list(self.page.frames):
+                try:
+                    if "sucesso" in fr.locator("body").inner_text(timeout=2000).lower():
+                        self.log.info("CMD confirmou a gravação com sucesso")
+                        return
+                except Exception:
+                    continue  # página recarregando
+            time.sleep(0.5)
+        raise ErroCMD("Cliquei em Salvar, mas o CMD não mostrou a mensagem de sucesso a tempo.")
+
+    # ---------------------------------------------------------------- diagnóstico
+    def salvar_diagnostico(self, rotulo: str) -> list[Path]:
+        self.pasta_diagnostico.mkdir(parents=True, exist_ok=True)
+        base = self.pasta_diagnostico / f"cmd_{datetime.now():%Y%m%d_%H%M%S}_{rotulo}"
+        arquivos = []
+        png = base.with_suffix(".png")
+        self.page.screenshot(path=str(png), full_page=True)
+        arquivos.append(png)
+        for i, fr in enumerate(self.page.frames):
+            try:
+                html = base.parent / f"{base.name}_frame{i}.html"
+                html.write_text(fr.content(), encoding="utf-8")
+                arquivos.append(html)
+            except Exception:
+                continue
+        return arquivos

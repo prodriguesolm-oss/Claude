@@ -1,0 +1,13 @@
+# Configuração local e dados operacionais (nunca versionar)
+agente-life11/config.toml
+agente-life11/dados/
+agente-life11/logs/
+*.xlsx
+*.xlsm
+*.xls
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
