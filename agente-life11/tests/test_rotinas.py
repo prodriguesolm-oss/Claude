@@ -41,3 +41,15 @@ def test_planilha_real():
     col = [ws.cell(row=r, column=2).value for r in range(1, ws.max_row + 1)]
     linhas = [localizar_linha(col, d, "Precificação LIFE11") for d in range(5)]
     assert linhas == [7, 27, 47, 67, 87]
+
+
+def test_procura_copia_sincronizada(tmp_path):
+    from life11.rotinas import procurar_copia_sincronizada
+
+    alvo = tmp_path / "Empresa" / "Site - Documentos" / "Sistemas" / "Planilhas (Rotinas)"
+    alvo.mkdir(parents=True)
+    (alvo / "Rotinas Sistemas.xlsx").write_bytes(b"x")
+    (tmp_path / "AppData" / "x").mkdir(parents=True)
+    (tmp_path / "AppData" / "x" / "Rotinas Sistemas.xlsx").write_bytes(b"x")
+    assert procurar_copia_sincronizada("rotinas sistemas.xlsx", tmp_path) == alvo / "Rotinas Sistemas.xlsx"
+    assert procurar_copia_sincronizada("outra.xlsx", tmp_path) is None

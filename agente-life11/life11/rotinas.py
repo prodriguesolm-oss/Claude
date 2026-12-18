@@ -6,9 +6,11 @@ e não por bibliotecas que regravam o arquivo inteiro.
 """
 from __future__ import annotations
 
+import os
 import re
 import unicodedata
 from datetime import date
+from pathlib import Path
 from urllib.parse import unquote
 
 from .config import ConfigRotinas
@@ -49,6 +51,35 @@ def localizar_linha(valores_coluna: list, dia_semana: int, texto_rotina: str) ->
         if alvo in textos[i]:
             return i + 1
     raise ErroRotinas(f"Não achei a rotina '{texto_rotina}' no bloco '{alvo_dia}'.")
+
+
+_PASTAS_IGNORADAS = {"appdata", "node_modules", ".venv", "venv", "$recycle.bin"}
+
+
+def procurar_copia_sincronizada(nome_arquivo: str, raiz: Path | None = None, profundidade: int = 7) -> Path | None:
+    """Procura a planilha nas pastas do SharePoint/OneDrive sincronizadas no computador."""
+    raiz = Path(raiz or os.environ.get("USERPROFILE") or Path.home())
+    alvo = nome_arquivo.lower()
+
+    def andar(pasta: Path, nivel: int):
+        try:
+            itens = list(os.scandir(pasta))
+        except OSError:
+            return None
+        for item in itens:
+            if item.is_file() and item.name.lower() == alvo:
+                return Path(item.path)
+        if nivel >= profundidade:
+            return None
+        for item in itens:
+            nome = item.name.lower()
+            if item.is_dir(follow_symlinks=False) and not nome.startswith(".") and nome not in _PASTAS_IGNORADAS:
+                achado = andar(Path(item.path), nivel + 1)
+                if achado:
+                    return achado
+        return None
+
+    return andar(raiz, 0)
 
 
 def _serial_excel(d: date) -> int:
@@ -138,7 +169,20 @@ class PlanilhaRotinasExcel:
         try:
             return excel.Workbooks.Open(alvo, UpdateLinks=0, ReadOnly=False), True
         except Exception as e:
-            raise ErroRotinas(f"Não consegui abrir a planilha de rotinas ({alvo}): {e}") from None
+            erro = e
+        # Plano B: a cópia sincronizada do SharePoint no computador (OneDrive).
+        nome_original = unquote(alvo.replace("\\", "/").rstrip("/").split("/")[-1])
+        local = procurar_copia_sincronizada(nome_original)
+        if local is not None:
+            self.log.info("Abrindo a cópia sincronizada da planilha de rotinas: %s", local)
+            try:
+                return excel.Workbooks.Open(str(local), UpdateLinks=0, ReadOnly=False), True
+            except Exception as e:
+                erro = e
+        raise ErroRotinas(
+            f"Não consegui abrir a planilha de rotinas ({alvo}): {erro}. Abra a planilha no Excel, "
+            "use Arquivo > Informações > Copiar caminho e cole em [rotinas] caminho no config.toml."
+        ) from None
 
     def _aba(self, wb):
         alvo = normalizar(self.cfg.aba)
