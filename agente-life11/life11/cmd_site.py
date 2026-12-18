@@ -17,7 +17,6 @@ import time
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from .config import ConfigCMD
 from .numeros import detectar_separador, formatar, para_decimal
@@ -244,27 +243,36 @@ class SessaoCMD:
         self._aguardar_carregar()
 
     def _entrar_pelo_formulario_do_site(self) -> bool:
-        """Faz o mesmo POST que a tela de login do CMD faz. False = formato desconhecido."""
-        partes = urlsplit(self.cfg.url_serie)
-        base = f"{partes.scheme}://{partes.netloc}"
+        """Faz, de dentro da página de login, o mesmo pedido que o botão Entrar do CMD faz.
+
+        Roda no próprio navegador (mesmos cookies e proxy do Windows/da nuvem).
+        Retorna False se a resposta não tiver o formato esperado (aí tenta pela tela).
+        """
         try:
-            r = self._contexto.request.get(base + "/home4/api/recaptcha.php")
-            if r.ok and r.json().get("use_recaptcha"):
-                raise ErroCMD("O CMD está exigindo reCAPTCHA no login; o agente não consegue entrar sozinho.")
-        except ErroCMD:
-            raise
-        except Exception:
-            pass
-        try:
-            r = self._contexto.request.post(
-                base + "/LogIn001.php?h=900&w=1400",
-                form={"textUser": self._usuario, "textSenha": self._senha,
-                      "Login": "login", "g-recaptcha-response": ""},
+            resposta = self.page.evaluate(
+                """async ([usuario, senha]) => {
+                    let recaptcha = false;
+                    try {
+                        const r = await fetch('/home4/api/recaptcha.php');
+                        if (r.ok) recaptcha = !!(await r.json()).use_recaptcha;
+                    } catch (e) {}
+                    if (recaptcha) return {recaptcha: true, texto: ''};
+                    const r = await fetch(`/LogIn001.php?h=${window.innerHeight}&w=${window.innerWidth}`, {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                        body: new URLSearchParams({textUser: usuario, textSenha: senha,
+                                                   Login: 'login', 'g-recaptcha-response': ''}),
+                    });
+                    return {recaptcha: false, texto: await r.text()};
+                }""",
+                [self._usuario, self._senha],
             )
-            corpo = r.text()
         except Exception as e:
             self.log.warning("Login direto no CMD indisponível (%s); tentando pela tela", e)
             return False
+        if resposta.get("recaptcha"):
+            raise ErroCMD("O CMD está exigindo reCAPTCHA no login; o agente não consegue entrar sozinho.")
+        corpo = resposta.get("texto") or ""
         pos = corpo.rfind(_MARCA_LOGIN)
         if pos < 0:
             return False

@@ -132,6 +132,7 @@ powershell -ExecutionPolicy Bypass -File scripts\agendar_tarefa.ps1
 Cria a tarefa **"Agente LIFE11 - Precificação CMD"** no Agendador de Tarefas. Outro horário:
 `-Horario 11:45`. Para rodar agora: `Start-ScheduledTask -TaskName "Agente LIFE11 - Precificação CMD"`.
 Para pausar: desative a tarefa no Agendador de Tarefas.
+Quando a versão na nuvem entrar em operação, **desative esta tarefa**, para a rotina não rodar duas vezes.
 
 ## Onde ver o que aconteceu
 
