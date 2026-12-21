@@ -113,3 +113,23 @@ def test_conferir_gravacao():
     serie = [LinhaSerie(D(14), Decimal("101.123457"), "101,123457"), LinhaSerie(D(15), None, "nd")]
     falhas = conferir_gravacao([(D(14), Decimal("101.12345678")), (D(15), Decimal("101.2"))], serie)
     assert len(falhas) == 1 and "15/12/2026" in falhas[0]
+
+
+def test_lacuna_recente_tambem_e_preenchida():
+    """Ex.: salvamento interrompido gravou 16/12 mas não 14/12 e 15/12."""
+    precos = precos_ate(D(16))
+    cmd = {d: str(precos[d]) for d in precos if d <= D(11) or d == D(16)}
+    plano = montar_plano(precos, serie_cmd(cmd, D(18)), D(18), REGRAS)
+    assert plano.ultima_data_cmd == D(16)
+    assert [d for d, _ in plano.a_preencher] == [D(14), D(15)]
+    assert plano.lacunas == [D(14), D(15)]
+    av = avaliar(plano, REGRAS)
+    assert av.ok and av.observacao == D(16)   # a data mais recente da série segue sendo 16/12
+
+
+def test_variacao_comparada_com_o_dia_anterior_real():
+    precos = precos_ate(D(16))
+    cmd = {d: str(precos[d]) for d in precos if d <= D(11) or d == D(16)}
+    precos[D(14)] = precos[D(11)] * Decimal("1.08")   # salto de 8% sobre 11/12
+    plano = montar_plano(precos, serie_cmd(cmd, D(18)), D(18), REGRAS)
+    assert [d for d, *_ in plano.saltos][0] == D(14)

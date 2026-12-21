@@ -162,18 +162,41 @@ class Agente:
                 if self.simular:
                     res.detalhes.append("SIMULAÇÃO: os preços acima NÃO foram salvos no CMD.")
                 else:
-                    cmd.preencher_e_salvar(plano.a_preencher)
-                    cmd.abrir_serie()
-                    falhas = conferir_gravacao(plano.a_preencher, cmd.ler_serie())
-                    if falhas:
-                        raise RuntimeError("Após salvar, o CMD não mostra os valores: " + "; ".join(falhas))
-                    res.gravados = list(plano.a_preencher)
-                    res.detalhes.append(f"{len(res.gravados)} preço(s) salvo(s) e conferido(s) no CMD.")
+                    self._salvar_e_conferir(cmd, plano.a_preencher, res)
 
         av = avaliar(plano, cfg.regras)
         res.ok, res.observacao = av.ok, av.observacao
         res.problemas += av.problemas
         res.avisos += av.avisos
+
+    def _salvar_e_conferir(self, cmd, itens, res: Resultado):
+        """Salva e confere na própria série quais datas ficaram gravadas."""
+        erro_salvar = None
+        try:
+            cmd.preencher_e_salvar(itens)
+        except Exception as e:  # a releitura abaixo diz o que de fato foi gravado
+            erro_salvar = e
+            self.log.error("Problema ao salvar no CMD: %s", e)
+        try:
+            serie = cmd.reler_serie()
+        except Exception as e:
+            if erro_salvar:
+                raise erro_salvar
+            raise RuntimeError(f"Salvei no CMD, mas não consegui reabrir a série para conferir: {e}") from e
+        gravados = [(d, v) for d, v in itens if not conferir_gravacao([(d, v)], serie)]
+        faltando = [d for d, _ in itens if (d, dict(itens)[d]) not in gravados]
+        res.gravados = gravados
+        f = lambda ds: ", ".join(x.strftime("%d/%m") for x in ds)  # noqa: E731
+        if faltando:
+            motivo = f"{erro_salvar}. " if erro_salvar else ""
+            raise RuntimeError(
+                f"{motivo}Gravadas no CMD: {f([d for d, _ in gravados]) or 'nenhuma'}; "
+                f"NÃO gravadas: {f(faltando)}"
+            )
+        if erro_salvar:
+            res.avisos.append(f"O CMD não confirmou na tela ({erro_salvar}), mas conferi a série e todos os "
+                              "valores estão gravados.")
+        res.detalhes.append(f"{len(gravados)} preço(s) salvo(s) e conferido(s) no CMD.")
 
     # ------------------------------------------------------------------
     def _marcar_planilha(self, hoje: date, res: Resultado):

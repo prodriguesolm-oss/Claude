@@ -295,9 +295,9 @@ class SessaoCMD:
                 raise ErroCMD("Login no CMD falhou: a tela de login continua aparecendo (usuário/senha?).")
 
     # ---------------------------------------------------------------- leitura
-    def ler_serie(self) -> list[LinhaSerie]:
+    def ler_serie(self, pagina=None) -> list[LinhaSerie]:
         melhor_frame, melhor = None, []
-        for fr in self.page.frames:
+        for fr in (pagina or self.page).frames:
             try:
                 linhas = fr.evaluate(_JS_LER_TABELA)
             except Exception:
@@ -344,11 +344,21 @@ class SessaoCMD:
         botao = self._botao_salvar()
         self.dialogos.clear()
         self._aceitar_dialogos = True
+        respostas = []
+
+        def ao_responder(resposta):
+            pedido = resposta.request
+            if pedido.method == "POST" and pedido.resource_type == "document":
+                respostas.append(resposta)
+
+        self.page.on("response", ao_responder)
+        inicio = time.monotonic()
         try:
-            botao.click()
-            self._aguardar_sucesso()
+            botao.click(no_wait_after=True)
+            self._aguardar_fim_do_salvamento(respostas, inicio)
         finally:
             self._aceitar_dialogos = False
+            self.page.remove_listener("response", ao_responder)
         if not any("recotizar" in m.lower() for m in self.dialogos):
             self.log.warning("O CMD não mostrou o aviso de recotização esperado (avisos: %s)", self.dialogos)
 
@@ -363,20 +373,66 @@ class SessaoCMD:
                     return botoes.nth(i)
         raise ErroCMD("Não encontrei o botão 'Salvar' na página do CMD.")
 
-    def _aguardar_sucesso(self):
-        limite = time.monotonic() + self.timeout_ms / 1000
+    def _aguardar_fim_do_salvamento(self, respostas: list, inicio: float):
+        """Espera o CMD responder ao Salvar (a página recarrega quando termina).
+
+        Salvar recotiza as carteiras que usam a série e pode levar minutos. Fechar
+        o navegador antes da resposta pode interromper a gravação no meio, então
+        a espera é longa. Quem confirma de verdade a gravação é a releitura da
+        série depois (Agente), não a mensagem da tela.
+        """
+        limite = inicio + self.cfg.timeout_salvar_segundos
+        proximo_log = inicio + 60
         while time.monotonic() < limite:
-            if any("sucesso" in m.lower() for m in self.dialogos):
-                return
-            for fr in list(self.page.frames):
+            if respostas:
+                resposta = respostas[-1]
                 try:
-                    if "sucesso" in fr.locator("body").inner_text(timeout=2000).lower():
-                        self.log.info("CMD confirmou a gravação com sucesso")
-                        return
+                    self.page.wait_for_load_state("load", timeout=max(1000, int((limite - time.monotonic()) * 1000)))
                 except Exception:
-                    continue  # página recarregando
-            time.sleep(0.5)
-        raise ErroCMD("Cliquei em Salvar, mas o CMD não mostrou a mensagem de sucesso a tempo.")
+                    pass
+                segundos = int(time.monotonic() - inicio)
+                if resposta.status >= 400:
+                    raise ErroCMD(f"O CMD respondeu HTTP {resposta.status} ao salvar (após {segundos}s).")
+                self.log.info("CMD terminou de salvar em %ss%s", segundos, self._mensagem_da_tela())
+                return
+            if any("sucesso" in m.lower() for m in self.dialogos):
+                self.log.info("CMD confirmou a gravação em um aviso: %s", self.dialogos[-1])
+                return
+            if time.monotonic() >= proximo_log:
+                self.log.info("Aguardando o CMD terminar de salvar (%ss)...", int(time.monotonic() - inicio))
+                proximo_log += 60
+            self.page.wait_for_timeout(1000)
+        raise ErroCMD(
+            f"O CMD não terminou de salvar em {self.cfg.timeout_salvar_segundos // 60} min."
+        )
+
+    def _mensagem_da_tela(self) -> str:
+        """Linha da página que fale do resultado (só para o log)."""
+        chaves = ("sucesso", "atualizad", "salv", "gravad", "erro", "falha")
+        for fr in self.page.frames:
+            try:
+                for linha in fr.locator("body").inner_text(timeout=5000).splitlines():
+                    texto = linha.strip()
+                    if 0 < len(texto) < 200 and any(c in texto.lower() for c in chaves):
+                        return f"; tela: {texto}"
+            except Exception:
+                continue
+        return ""
+
+    def reler_serie(self) -> list[LinhaSerie]:
+        """Abre a série numa aba nova (sem interromper a aba onde foi feito o Salvar) e lê."""
+        aba = self._contexto.new_page()
+        frame_original = self.frame
+        try:
+            aba.goto(self.cfg.url_serie, wait_until="domcontentloaded")
+            try:
+                aba.wait_for_load_state("networkidle", timeout=self.timeout_ms)
+            except Exception:
+                pass
+            return self.ler_serie(aba)
+        finally:
+            self.frame = frame_original
+            aba.close()
 
     # ---------------------------------------------------------------- diagnóstico
     def salvar_diagnostico(self, rotulo: str) -> list[Path]:

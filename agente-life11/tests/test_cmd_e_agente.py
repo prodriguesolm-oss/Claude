@@ -34,12 +34,13 @@ def _estado_inicial():
     return EstadoCMD(valores)
 
 
-def _cfg(tmp_path, base_url):
+def _cfg(tmp_path, base_url, **cmd_extra):
     return config_mod.de_dicionario({
         "geral": {"pasta_dados": str(tmp_path / "dados")},
         "email": {"remetente": "adm@exemplo.com"},
         "cmd": {"url_serie": f"{base_url}/MinhaSerie001.php?operacao=atualizar&nome_serie=X",
-                "navegador": "chromium", "caminho_navegador": CHROMIUM, "timeout_segundos": 15},
+                "navegador": "chromium", "caminho_navegador": CHROMIUM, "timeout_segundos": 15,
+                **cmd_extra},
         "rotinas": {"caminho": "C:/rotinas.xlsx"},
     })
 
@@ -171,3 +172,59 @@ def test_rotina_completa_no_layout_real_do_cmd(tmp_path):
         assert marcas == [(date(2026, 12, 18), True, date(2026, 12, 16))]
     finally:
         servidor.shutdown()
+
+
+def _rodar_layout_real(tmp_path, ajustar, **cmd_extra):
+    estado = _estado_inicial()
+    estado.layout = "cmd"
+    ajustar(estado)
+    servidor, url = criar_servidor(estado)
+    try:
+        cfg = _cfg(tmp_path, url, **cmd_extra)
+        anexo = criar_planilha_precos(tmp_path / "cota.xlsx", cotas_dezembro())
+        marcas, avisos = [], []
+        res = _agente(cfg, tmp_path, anexo, marcas, avisos).executar(date(2026, 12, 18))
+        return estado, res, marcas, avisos
+    finally:
+        servidor.shutdown()
+
+
+def test_salvar_demorado_e_sem_mensagem_de_sucesso_ainda_conclui(tmp_path):
+    def ajustar(e):
+        e.atraso_salvar = 4
+        e.mensagem_sucesso = False
+    estado, res, marcas, avisos = _rodar_layout_real(tmp_path, ajustar, timeout_salvar_segundos=60)
+    assert res.ok and not res.problemas, res.relatorio()
+    assert estado.valores["16/12/2026"] == "101,185184"
+    assert marcas == [(date(2026, 12, 18), True, date(2026, 12, 16))]
+    assert avisos == []
+
+
+def test_salvamento_pela_metade_diz_o_que_foi_e_o_que_nao_foi_gravado(tmp_path):
+    def ajustar(e):
+        e.so_primeira = True
+        e.mensagem_sucesso = False
+    estado, res, marcas, avisos = _rodar_layout_real(tmp_path, ajustar)
+    assert not res.ok
+    assert [d for d, _ in res.gravados] == [date(2026, 12, 14)]
+    obs = marcas[0][2]
+    assert "Gravadas no CMD: 14/12" in obs and "NÃO gravadas: 15/12, 16/12" in obs
+    assert avisos
+
+
+def test_cmd_que_nao_termina_de_salvar_no_prazo(tmp_path):
+    def ajustar(e):
+        e.atraso_salvar = 6
+    estado, res, marcas, avisos = _rodar_layout_real(tmp_path, ajustar, timeout_salvar_segundos=2)
+    assert not res.ok and res.erro_tecnico
+    assert "não terminou de salvar" in res.problemas[0]
+    assert "NÃO gravadas: 14/12, 15/12, 16/12" in res.problemas[0]
+
+
+def test_dia_seguinte_completa_o_que_faltou(tmp_path):
+    """Depois de um salvamento pela metade, a próxima execução preenche o restante."""
+    def ajustar(e):
+        e.valores["14/12/2026"] = "101,1604928"
+    estado, res, marcas, avisos = _rodar_layout_real(tmp_path, ajustar)
+    assert res.ok, res.relatorio()
+    assert estado.envios == [{"15/12/2026": "101,1728384", "16/12/2026": "101,185184"}]

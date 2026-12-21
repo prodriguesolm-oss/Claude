@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import html
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
@@ -17,6 +18,9 @@ class EstadoCMD:
     def __init__(self, valores: dict[str, str], layout: str = "tabela"):
         self.valores = dict(valores)  # "dd/mm/aaaa" -> texto exibido ("nd" ou número)
         self.layout = layout          # "tabela" (genérico) ou "cmd" (igual ao site real)
+        self.atraso_salvar = 0.0      # segundos que o Salvar demora (recotização)
+        self.mensagem_sucesso = True  # se a página mostra "sucesso" depois de salvar
+        self.so_primeira = False      # simula um salvamento interrompido no meio
         self.envios: list[dict] = []
         self.logins = 0
 
@@ -137,8 +141,13 @@ def criar_servidor(estado: EstadoCMD):
                     novos = {form[f"data_valor{k[10:]}"]: v for k, v in form.items()
                              if k.startswith("novo_valor") and v.strip()}
                     estado.envios.append(novos)
+                    if estado.so_primeira:
+                        primeira = min(novos, key=lambda d: d[6:] + d[3:5] + d[:2])
+                        novos = {primeira: novos[primeira]}
+                    time.sleep(estado.atraso_salvar)
                     estado.valores.update(novos)
-                    return self._responder(_pagina_serie_cmd(estado, "Cotas atualizadas com sucesso!"))
+                    msg = "Cotas atualizadas com sucesso!" if estado.mensagem_sucesso else ""
+                    return self._responder(_pagina_serie_cmd(estado, msg))
                 novos = {k: v for k, v in form.items() if k.startswith("valor_") and v.strip()}
                 estado.envios.append(novos)
                 for k, v in novos.items():

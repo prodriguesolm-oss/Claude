@@ -64,6 +64,8 @@ class ConfigCMD:
     # -1 = mantém todas as casas da planilha do administrador
     casas_decimais: int = -1
     timeout_segundos: int = 60
+    # Salvar recotiza as carteiras que usam a série e pode demorar vários minutos.
+    timeout_salvar_segundos: int = 600
     servico_credencial: str = "agente-life11-cmd"
 
 

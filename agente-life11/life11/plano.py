@@ -38,6 +38,7 @@ class Plano:
     sem_preco: list[date] = field(default_factory=list)
     sem_linha_no_cmd: list[date] = field(default_factory=list)
     sem_campo: list[date] = field(default_factory=list)
+    lacunas: list[date] = field(default_factory=list)
     divergencias: list[tuple[date, Decimal, Decimal]] = field(default_factory=list)
     saltos: list[tuple[date, Decimal, Decimal, Decimal]] = field(default_factory=list)
     atraso_dias_uteis: int | None = None
@@ -49,9 +50,8 @@ class Plano:
 
     @property
     def ultima_data_atualizada(self) -> date | None:
-        if self.a_preencher:
-            return self.a_preencher[-1][0]
-        return self.ultima_data_cmd
+        datas = [d for d, _ in self.a_preencher] + ([self.ultima_data_cmd] if self.ultima_data_cmd else [])
+        return max(datas) if datas else None
 
     def descrever(self) -> list[str]:
         f = lambda d: d.strftime("%d/%m/%Y") if d else "—"  # noqa: E731
@@ -66,6 +66,9 @@ class Plano:
             linhas += [f"  {f(d)}: {v}" for d, v in self.a_preencher]
         else:
             linhas.append("Nenhum preço novo a preencher no CMD.")
+        if self.lacunas:
+            linhas.append("Lacunas recentes no CMD que serão preenchidas: "
+                          + ", ".join(map(f, self.lacunas)))
         if self.sem_preco:
             linhas.append(f"Datas 'nd' no CMD ainda sem preço na planilha: {', '.join(map(f, self.sem_preco[-10:]))}")
         return linhas
@@ -86,12 +89,17 @@ def montar_plano(precos: dict[date, Decimal], serie: list[LinhaSerie], hoje: dat
     if plano.ultima_data_planilha:
         plano.atraso_dias_uteis = dias_uteis_entre(plano.ultima_data_planilha, hoje)
 
-    # 1) Linhas "nd" posteriores à última data preenchida no CMD.
+    # 1) Linhas "nd" posteriores à última data preenchida no CMD e, entre as
+    #    últimas linhas da tabela, lacunas em dias úteis que a planilha cobre
+    #    (ex.: um salvamento anterior que ficou pela metade).
+    recentes = {l.data for l in serie[-regras.janela_conferencia:]}
     for linha in serie:
         if linha.valor_atual is not None or linha.data > hoje:
             continue
         if ultima and linha.data <= ultima.data:
-            continue  # lacunas antigas (fins de semana, feriados) não são mexidas
+            if not (linha.data in recentes and linha.data in precos and eh_dia_util(linha.data)):
+                continue  # lacunas antigas não são mexidas
+            plano.lacunas.append(linha.data)
         if linha.data in precos:
             if linha.editavel:
                 plano.a_preencher.append((linha.data, precos[linha.data]))
@@ -114,15 +122,22 @@ def montar_plano(precos: dict[date, Decimal], serie: list[LinhaSerie], hoje: dat
         if p is not None and not iguais(p, linha.valor_atual, linha.texto_atual):
             plano.divergencias.append((linha.data, p, linha.valor_atual))
 
-    # 4) Variações diárias suspeitas (provável erro de digitação/arquivo).
-    anterior = plano.valor_ultima_cmd
+    # 4) Variações diárias suspeitas (provável erro de digitação/arquivo), comparando
+    #    cada preço novo com o dia anterior na série já completada.
+    plano.a_preencher.sort()
+    completa = {l.data: l.valor_atual for l in com_valor}
+    completa.update(dict(plano.a_preencher))
+    datas = sorted(completa)
+    novos = dict(plano.a_preencher)
     limite = Decimal(str(regras.variacao_maxima_pct))
-    for d, v in plano.a_preencher:
+    for i, d in enumerate(datas):
+        if d not in novos or i == 0:
+            continue
+        anterior, v = completa[datas[i - 1]], novos[d]
         if anterior:
             pct = (v / anterior - 1) * 100
             if abs(pct) > limite:
                 plano.saltos.append((d, anterior, v, pct.quantize(Decimal("0.01"))))
-        anterior = v
     return plano
 
 
