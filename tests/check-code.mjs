@@ -33,7 +33,7 @@ console.log(bad ? `${bad} importação(ões) quebrada(s)` : '✓ importações: 
 try {
   execFileSync('npx', ['--yes', 'eslint@9', '--no-config-lookup', '--rule', '{"no-undef":"error"}',
     '--parser-options', 'ecmaVersion:2023', '--parser-options', 'sourceType:module',
-    '--global', 'window,document,navigator,location,localStorage,indexedDB,console,setTimeout,clearTimeout,setInterval,clearInterval,requestAnimationFrame,cancelAnimationFrame,performance,fetch,Request,Response,URL,Image,Blob,File,FileReader,FormData,Headers,Notification,crypto,caches,self,clients,atob,btoa,structuredClone,MutationObserver,IntersectionObserver,getComputedStyle,innerHeight,innerWidth,history,alert,confirm,HTMLElement,Event,CustomEvent,PushSubscription,ServiceWorkerRegistration,TextEncoder,TextDecoder,Intl,queueMicrotask,AbortController,DOMException,matchMedia,visualViewport,globalThis,Uint8Array,ArrayBuffer',
+    '--global', 'window,document,navigator,location,localStorage,indexedDB,console,setTimeout,clearTimeout,setInterval,clearInterval,requestAnimationFrame,cancelAnimationFrame,performance,fetch,Request,Response,URL,Image,Audio,MediaRecorder,Blob,File,FileReader,FormData,Headers,Notification,crypto,caches,self,clients,atob,btoa,structuredClone,MutationObserver,IntersectionObserver,getComputedStyle,innerHeight,innerWidth,history,alert,confirm,HTMLElement,Event,CustomEvent,PushSubscription,ServiceWorkerRegistration,TextEncoder,TextDecoder,Intl,queueMicrotask,AbortController,DOMException,matchMedia,visualViewport,globalThis,Uint8Array,ArrayBuffer',
     'js', 'sw.js'], { cwd: root, stdio: 'inherit' });
   console.log('✓ nenhum nome indefinido');
 } catch {

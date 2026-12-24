@@ -20,14 +20,28 @@ export function chipBar(options, active) {
 // Os chips vêm em grupos: sections: [{ id, mode: 'any' | 'all', options: [[valor, rótulo, pass(item)]] }]
 //  - 'any': vale qualquer um dos ligados do grupo (ex.: Cultura OU Aventura; Visitados OU Não visitados)
 //  - 'all': precisa ter todos os ligados do grupo (ex.: ★ Favorito E ♥ Date)
+//  - 'mixed': as opções comuns valem "qualquer uma"; as marcadas com { and: true } somam com "E"
+//    (ex.: Avaliação — ★ Favorito / 👍 Gostei / 👎 Não gostei = qualquer uma; ♥ Date soma: Gostei + Date = os dois)
 // Entre grupos diferentes vale "E" (ex.: Cultura/Aventura E favorito). sel = { [idDoGrupo]: [valores] }
 
 const optPass = (s, v) => s.options.find((o) => o[0] === v)?.[2] || (() => true);
+const isAnd = (s, v) => !!s.options.find((o) => o[0] === v)?.[3]?.and;
+
+/** um grupo com estes valores ligados aceita o item? */
+function sectionPass(s, vals, it) {
+  if (s.mode === 'all') return vals.every((v) => optPass(s, v)(it));
+  if (s.mode === 'mixed') {
+    const ors = vals.filter((v) => !isAnd(s, v));
+    const ands = vals.filter((v) => isAnd(s, v));
+    return (!ors.length || ors.some((v) => optPass(s, v)(it))) && ands.every((v) => optPass(s, v)(it));
+  }
+  return vals.some((v) => optPass(s, v)(it));
+}
 
 /** função que diz se um item passa por todos os filtros escolhidos */
 export function facetPass(sections, sel) {
   const active = sections.map((s) => [s, sel[s.id] || []]).filter(([, vals]) => vals.length);
-  return (it) => active.every(([s, vals]) => (s.mode === 'all' ? vals.every((v) => optPass(s, v)(it)) : vals.some((v) => optPass(s, v)(it))));
+  return (it) => active.every(([s, vals]) => sectionPass(s, vals, it));
 }
 
 export const facetActive = (sel) => Object.values(sel || {}).some((v) => v && v.length);
@@ -42,9 +56,18 @@ export function toggleFacet(sections, sel, id, v) {
 /** contagens de cada opção de um grupo: quantos sobram se você ligar aquela opção (os outros filtros valem) */
 function facetRows(sections, s, sel, items) {
   const others = facetPass(sections.filter((x) => x !== s), sel);
-  const own = s.mode === 'all' ? sel[s.id] || [] : [];
+  const vals = sel[s.id] || [];
+  if (s.mode === 'mixed') {
+    // opção comum: conta junto com as "E" ligadas; opção "E": conta junto com o resto ligado do grupo
+    const base = items.filter(others);
+    return s.options.map(([v, label, pass]) => {
+      const rest = vals.filter((x) => x !== v && (isAnd(s, v) || isAnd(s, x)));
+      return { v, label, on: vals.includes(v), n: base.filter((it) => pass(it) && (!rest.length || sectionPass(s, rest, it))).length };
+    });
+  }
+  const own = s.mode === 'all' ? vals : [];
   const base = items.filter((it) => others(it) && own.every((v) => optPass(s, v)(it)));
-  return s.options.map(([v, label, pass]) => ({ v, label, on: (sel[s.id] || []).includes(v), n: base.filter(pass).length }));
+  return s.options.map(([v, label, pass]) => ({ v, label, on: vals.includes(v), n: base.filter(pass).length }));
 }
 
 /**
@@ -77,7 +100,7 @@ function facetMenu(s, rows) {
   const shown = rows.filter((r) => !(s.hideZero && !r.on && !r.n));
   return html`<div class="fmenu" data-fmenu="${s.id}" role="dialog" aria-label="${s.label || 'Filtro'}">
     <div class="fmenu-h"><b>${s.label || 'Filtro'}</b>${anyOn ? html`<button type="button" class="fmenu-clear" data-fclear="${s.id}">Limpar</button>` : ''}</div>
-    <div class="fmenu-hint">${s.mode === 'all' ? 'Marcando mais de um, mostra só o que tem todos.' : 'Dá para marcar mais de um.'}</div>
+    <div class="fmenu-hint">${s.hint || (s.mode === 'all' ? 'Marcando mais de um, mostra só o que tem todos.' : 'Dá para marcar mais de um.')}</div>
     <div class="fmenu-list">${shown.map((r) => html`<button type="button" class="fopt ${r.on ? 'on' : ''} ${!r.on && !r.n ? 'zero' : ''}" data-facet="${s.id}" data-chip="${r.v}" role="menuitemcheckbox" aria-checked="${r.on ? 'true' : 'false'}"><span class="fchk">${ic('check', 'i xs')}</span><span class="grow">${r.label}</span><small>${r.n}</small></button>`)}
       ${shown.length ? '' : html`<div class="fmenu-empty">Nada para filtrar aqui.</div>`}</div>
     <button type="button" class="fmenu-done" data-fclose="1">Pronto</button>

@@ -19,6 +19,7 @@ import { occRow } from './rows.js';
 import { expand, colorOf } from './schedule.js';
 import { regionById, placeArea, placeVisits } from './places.js';
 import { processPhoto } from './photo.js';
+import { recordAudio, audioHTML, prepareAudios } from './audio.js';
 import { haptic, hueOf, initials, catLabel } from './util.js';
 import { KIND_ICON } from './icons.js';
 import { MIN, DAY, fmtDateShort, fmtRange, fmtDur, fmtHM, dayLabel, dateKey, atMinutes, MONTHS_SHORT, WD_CAP } from './time.js';
@@ -259,12 +260,13 @@ export function openPlaceDetail(id, { tab: firstTab = 'about' } = {}) {
     const notes = p.visitNotes || [];
     return html`<div class="pv-newnote">
         <textarea data-ref="newnote" rows="3" placeholder="Como foi? O que pedir, com quem foi, dicas para a próxima…"></textarea>
-        <div class="pv-newnote-bar"><button type="button" class="btn tinted sm" data-act="add-note">${ic('plus', 'i xs')} Salvar nota</button></div>
+        <div class="pv-newnote-bar"><button type="button" class="btn plain sm" data-act="add-audio-note">${ic('mic', 'i xs')} Gravar áudio</button><button type="button" class="btn tinted sm" data-act="add-note">${ic('plus', 'i xs')} Salvar nota</button></div>
       </div>
-      ${notes.length ? notes.map((n) => html`<button type="button" class="pv-note" data-note="${n.id}">
-          <div class="pv-note-date">${ic('note', 'i xxs')} ${stamp(n.createdAt, now)}${n.updatedAt && n.updatedAt - n.createdAt > 60e3 ? html`<span> · editada ${dayLabel(n.updatedAt, now).toLowerCase()}</span>` : ''}</div>
-          <div class="pv-note-text">${n.text}</div>
-        </button>`) : html`<div class="pv-empty small">Nenhuma nota ainda. Cada nota guarda a data em que foi criada.</div>`}`;
+      ${notes.length ? notes.map((n) => html`<div class="pv-note" data-note="${n.id}" role="button" tabindex="0">
+          <div class="pv-note-date">${ic((n.audioIds || []).length ? 'mic' : 'note', 'i xxs')} ${stamp(n.createdAt, now)}${n.updatedAt && n.updatedAt - n.createdAt > 60e3 ? html`<span> · editada ${dayLabel(n.updatedAt, now).toLowerCase()}</span>` : ''}</div>
+          ${n.text ? html`<div class="pv-note-text">${n.text}</div>` : ''}
+          ${(n.audioIds || []).map((aid) => audioHTML(aid, n.audioDur))}
+        </div>`) : html`<div class="pv-empty small">Nenhuma nota ainda. Escreva ou grave um áudio — cada nota guarda a data em que foi criada.</div>`}`;
   }
 
   // ---------- tela ----------
@@ -301,6 +303,7 @@ export function openPlaceDetail(id, { tab: firstTab = 'about' } = {}) {
     if (ta2 && draft) ta2.value = draft;
     if (ta2 && focused) ta2.focus({ preventScroll: true });
     if (tab === 'photos') loadThumbs(p);
+    if (tab === 'notes') prepareAudios(mainEl);
     syncBar();
   };
 
@@ -399,6 +402,16 @@ export function openPlaceDetail(id, { tab: firstTab = 'about' } = {}) {
     if (act === 'event') openEventForm({ prefill: { placeId: id } });
     if (act === 'maps') openMaps(p);
     if (act === 'add-photos') body.querySelector('[data-ref="addfiles"]')?.click();
+    if (act === 'add-audio-note') { // nota de áudio (o texto que estiver escrito vai junto)
+      const a = await recordAudio({ title: 'Áudio da visita' });
+      if (!a) return;
+      const ta = mainEl.querySelector('[data-ref="newnote"]');
+      const text = ta?.value.trim() || '';
+      if (ta) ta.value = '';
+      await addPlaceNote(id, text, a);
+      haptic();
+      return;
+    }
     if (act === 'add-note') {
       const ta = mainEl.querySelector('[data-ref="newnote"]');
       const text = ta?.value.trim();
@@ -507,18 +520,20 @@ function openNoteEditor(placeId, noteId) {
     title: 'Nota de visita',
     right: 'Salvar',
     body: html`<form class="form" novalidate>
-      <div class="form-group"><label class="cell top"><textarea name="text" rows="7" class="pv-edit">${n.text}</textarea></label></div>
+      ${(n.audioIds || []).length ? html`<div class="pv-edit-audio">${(n.audioIds || []).map((aid) => audioHTML(aid, n.audioDur))}</div>` : ''}
+      <div class="form-group"><label class="cell top"><textarea name="text" rows="7" class="pv-edit" placeholder="${(n.audioIds || []).length ? 'Texto (opcional)' : ''}">${n.text}</textarea></label></div>
       <div class="group-foot">Criada ${dayLabel(n.createdAt, now).toLowerCase()} às ${fmtHM(n.createdAt)}${n.updatedAt && n.updatedAt - n.createdAt > 60e3 ? ` · editada ${dayLabel(n.updatedAt, now).toLowerCase()} às ${fmtHM(n.updatedAt)}` : ''}</div>
       <div class="form-group"><button type="button" class="cell danger center" data-act="delete">Excluir nota</button></div>
     </form>`,
     onRight: async (c) => {
       const ta = c.body.querySelector('textarea');
       const text = ta.value.trim();
-      if (!text) { shake(ta.closest('.cell')); toast('A nota está vazia', { icon: 'alert' }); return false; }
+      if (!text && !(n.audioIds || []).length) { shake(ta.closest('.cell')); toast('A nota está vazia', { icon: 'alert' }); return false; }
       if (text !== n.text) await updatePlaceNote(placeId, noteId, text);
       return true;
     },
   });
+  prepareAudios(ctl.body);
   ctl.body.addEventListener('click', async (e) => {
     if (e.target.closest('[data-act]')?.dataset.act !== 'delete') return;
     const ok = await confirmDialog({ title: 'Excluir esta nota?', message: 'Esta ação não pode ser desfeita.', ok: 'Excluir', destructive: true });

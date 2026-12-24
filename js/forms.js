@@ -15,10 +15,10 @@ import { resolveConflicts, confirmSeries } from './conflicts.js';
 import { processPhoto } from './photo.js';
 import { uid, matchScore, byName } from './util.js';
 import { sameNameCommitments } from './summary.js';
-import { placeArea, placeSearchFields } from './places.js';
+import { placeArea, placeSearchFields, regionsOf, subsOf, regionById } from './places.js';
 import { comboHTML, bindRegionCombos } from './regions.js';
 import {
-  MIN, DAY, roundUp, minutesOfDay, fmtMin, parseHM, atMinutes, dateKey, WD_CAP, fmtDayLong, fmtRange, fmtDateShort,
+  MIN, DAY, roundUp, minutesOfDay, fmtMin, parseHM, atMinutes, dateKey, WD_CAP, fmtDayLong, fmtRange, fmtDateShort, fmtHM, dayLabel,
 } from './time.js';
 
 // ---------- 👍 Gostei / 👎 Não gostei (locais e eventos) ----------
@@ -686,6 +686,82 @@ export function openCommitmentForm({ id = null, prefill = {} } = {}) {
       await deleteCommitment(prev.id);
       ctl.close();
     }
+  });
+  return ctl.result;
+}
+
+// ---------- "Ir para…": horário avulso de deslocamento, escolhendo a região ----------
+
+let gotoMin = 30; // a última duração escolhida (vale enquanto o app está aberto)
+
+/**
+ * Lista das regiões e sub-regiões (com busca) e a duração do deslocamento. Tocar numa delas cria o
+ * horário avulso "Ir para <região>" no horário escolhido — sem digitar nada.
+ */
+export function openGotoPicker({ prefill = {} } = {}) {
+  const start = prefill.start ?? defaultStart();
+  let q = '';
+  const DURS = [15, 30, 45, 60, 90];
+  const ctl = openSheet({
+    title: prefill.optionOf ? 'Plano B: ir para…' : 'Ir para…',
+    className: 'picker-sheet goto-sheet',
+    body: html`<div class="sticky-search">
+        <div class="goto-when">${ic('clock', 'i xs')}<span>${dayLabel(start)}, ${fmtHM(start)} · <span data-ref="until"></span></span></div>
+        <div class="chips inset goto-durs" data-ref="durs"></div>
+        ${searchBar('Buscar região ou sub-região')}
+      </div>
+      <div data-ref="glist"></div>`,
+  });
+  const listEl = ctl.body.querySelector('[data-ref="glist"]');
+  const dursEl = ctl.body.querySelector('[data-ref="durs"]');
+  const untilEl = ctl.body.querySelector('[data-ref="until"]');
+  const renderDurs = () => {
+    setHTML(dursEl, html`${DURS.map((m) => html`<button type="button" class="chip sm ${m === gotoMin ? 'on' : ''}" data-dur="${m}">${m < 60 ? `${m} min` : m === 60 ? '1 h' : `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`}</button>`)}`);
+    untilEl.textContent = `até ${fmtHM(start + gotoMin * MIN)}`;
+  };
+  const render = () => {
+    const regs = regionsOf(state);
+    const subs = subsOf(state);
+    if (!regs.length && !subs.length) {
+      setHTML(listEl, html`<div class="note center">Nenhuma região cadastrada ainda.<br><br><button type="button" class="btn tinted sm" data-act="regions">Cadastrar regiões</button></div>`);
+      return;
+    }
+    const hit = (r) => matchScore(q, r.name, ...(r.kind === 'sub' ? (r.regionIds || []).map((id) => regionById(state, id)?.name) : [])) > 0;
+    const groups = regs.map((r) => ({ r, subs: subsOf(state, r.id).filter(hit) })).filter((g) => hit(g.r) || g.subs.length);
+    const orphans = subs.filter((x) => !(x.regionIds || []).some((id) => regionById(state, id)) && hit(x));
+    const row = (r, sub = false) => html`<button type="button" class="row pick-row goto-row ${sub ? 'sub' : ''}" data-goto="${r.id}">
+        <span class="goto-ic">${ic(sub ? 'pin' : 'map', 'i sm')}</span>
+        <span class="row-main"><span class="row-title">${r.name}</span>${sub ? '' : html`<span class="row-sub">${(() => { const n = subsOf(state, r.id).length; return n ? `${n} ${n === 1 ? 'sub-região' : 'sub-regiões'}` : 'região'; })()}</span>`}</span>
+        ${ic('chevR', 'i sm muted')}</button>`;
+    setHTML(listEl, groups.length || orphans.length
+      ? html`${groups.map((g) => html`<div class="group goto-group">${row(g.r)}${g.subs.map((x) => row(x, true))}</div>`)}${orphans.length ? html`<div class="group goto-group">${orphans.map((x) => row(x, true))}</div>` : ''}`
+      : html`<div class="note">Nada encontrado para “${q}”.</div>`);
+  };
+  renderDurs();
+  render();
+  ctl.body.addEventListener('input', (e) => {
+    if (e.target.name === 'q') { q = e.target.value; e.target.closest('.search').classList.toggle('has', !!q); render(); }
+  });
+  ctl.body.addEventListener('click', async (e) => {
+    const d = e.target.closest('[data-dur]');
+    if (d) { gotoMin = Number(d.dataset.dur); renderDurs(); return; }
+    if (e.target.closest('[data-act="clear-q"]')) { const i = ctl.body.querySelector('input[name=q]'); i.value = ''; q = ''; i.closest('.search').classList.remove('has'); render(); return; }
+    if (e.target.closest('[data-act="regions"]')) { const { openRegionsManager } = await import('./regions.js'); await openRegionsManager(); render(); return; }
+    const g = e.target.closest('[data-goto]');
+    if (!g) return;
+    const r = regionById(state, g.dataset.goto);
+    if (!r) return;
+    const title = `Ir para ${r.name}`;
+    const end = start + gotoMin * MIN;
+    let res = { start, end, moves: [] };
+    if (!freeSlot(prefill)) {
+      res = await resolveConflicts({ key: 'new', start, end, title });
+      if (!res) return;
+    }
+    const saved = await saveItem({ title, note: 'Deslocamento', start: res.start, end: res.end, goto: r.id });
+    await applyMoves(res.moves);
+    await afterSave(prefill, `item:${saved.id}`);
+    ctl.close(saved);
   });
   return ctl.result;
 }

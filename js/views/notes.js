@@ -9,6 +9,7 @@ import { viewHeader } from '../widgets.js';
 import { catsOf, sortNotes, noteTitle, noteExcerpt } from '../tasks.js';
 import { openCatManager, createCat } from '../cats.js';
 import { processPhoto } from '../photo.js';
+import { recordAudio, audioHTML, prepareAudios, pending as pendingAudio } from '../audio.js';
 import { matchScore, haptic } from '../util.js';
 import { MONTHS, dayLabel, fmtHM, fmtDayLong } from '../time.js';
 
@@ -42,12 +43,13 @@ function noteCard(n, now, { showCat = false, by = 'edited' } = {}) {
   const ex = noteExcerpt(n);
   const cat = showCat && n.catId ? state.cats.find((c) => c.id === n.catId) : null;
   const nPh = (n.photoIds || []).length;
+  const nAu = (n.audioIds || []).length;
   const stamp = by === 'created' || !wasEdited(n) ? `criada ${when(n.createdAt, now).toLowerCase()}` : `editada ${when(n.updatedAt, now).toLowerCase()}`;
   return html`<button type="button" class="ncard" data-act="open-note" data-id="${n.id}">
     <div class="ncard-main">
       <div class="ncard-title">${noteTitle(n)}</div>
       ${ex ? html`<div class="ncard-ex">${ex}</div>` : ''}
-      <div class="ncard-meta">${cat ? html`<span class="badge info">${cat.name}</span>` : ''}<span>${stamp}</span>${nPh ? html`<span>${ic('image', 'i xxs')} ${nPh}</span>` : ''}</div>
+      <div class="ncard-meta">${cat ? html`<span class="badge info">${cat.name}</span>` : ''}<span>${stamp}</span>${nPh ? html`<span>${ic('image', 'i xxs')} ${nPh}</span>` : ''}${nAu ? html`<span>${ic('mic', 'i xxs')} ${nAu}</span>` : ''}</div>
     </div>
     ${n.thumb ? html`<img class="ncard-ph" src="${n.thumb}" alt="" loading="lazy" decoding="async">` : ''}
   </button>`;
@@ -145,6 +147,8 @@ export function openNoteEditor({ id = null, catId = null } = {}) {
   const cats = catsOf(state, 'note');
   let cat = prev ? (prev.catId && cats.some((c) => c.id === prev.catId) ? prev.catId : null) : catId;
   const addPhotos = []; // fotos novas (ainda não gravadas)
+  const addAudios = []; // áudios novos: { tmp, data, mime, dur }
+  const removeAudios = new Set(); // áudios tirados
   const removeIds = new Set(); // fotos tiradas
   const thumbs = new Map();
   let saved = false;
@@ -162,6 +166,7 @@ export function openNoteEditor({ id = null, catId = null } = {}) {
       <div class="chips note-cats" data-ref="cats"></div>
       <textarea name="body" class="note-body" placeholder="Escreva aqui…" autocapitalize="sentences">${prev?.body || ''}</textarea>
       <input type="file" accept="image/*" multiple hidden data-ref="files">
+      <div class="note-audios" data-ref="audios"></div>
       <div class="note-photos" data-ref="photos"></div>
       <div class="note-stamps">${prev ? html`Criada em ${fmtDayLong(prev.createdAt).toLowerCase()} às ${fmtHM(prev.createdAt)}${wasEdited(prev) ? html`<br>Editada ${when(prev.updatedAt, now).toLowerCase()}${dayLabel(prev.updatedAt, now) === 'Hoje' || dayLabel(prev.updatedAt, now) === 'Ontem' ? '' : ` às ${fmtHM(prev.updatedAt)}`}` : ''}` : 'A data de criação e a da última edição ficam guardadas.'}</div>
       ${prev ? html`<div class="form-group" style="margin-top:18px"><button type="button" class="cell danger center" data-act="delete">Excluir nota</button></div>` : ''}
@@ -186,10 +191,17 @@ export function openNoteEditor({ id = null, catId = null } = {}) {
     setHTML(catsEl, html`<button type="button" class="chip sm ${!cat ? 'on' : ''}" data-cat="">Sem categoria</button>${list.map((c) => html`<button type="button" class="chip sm ${cat === c.id ? 'on' : ''}" data-cat="${c.id}">${c.name}</button>`)}<button type="button" class="chip sm add" data-act="new-cat">${ic('plus', 'i xs')} Categoria</button>`);
   };
   const keptIds = () => (prev?.photoIds || []).filter((x) => !removeIds.has(x));
+  const audiosEl = ctl.body.querySelector('[data-ref="audios"]');
+  const renderAudios = () => {
+    const kept = (prev?.audioIds || []).filter((x) => !removeAudios.has(x));
+    setHTML(audiosEl, html`${kept.map((aid) => audioHTML(aid, prev?.audioDurs?.[aid], { removable: true }))}${addAudios.map((a) => audioHTML(a.tmp, a.dur, { removable: true }))}`);
+    prepareAudios(audiosEl);
+  };
   const renderPhotos = () => {
     setHTML(photosEl, html`${keptIds().map((pid) => html`<div class="note-ph" data-pid="${pid}">${thumbs.get(pid) ? html`<img src="${thumbs.get(pid)}" alt="">` : html`<span class="pv-ph-load"></span>`}<button type="button" class="note-ph-x" data-act="rm-photo" data-pid="${pid}" aria-label="Tirar foto">${ic('x', 'i xs')}</button></div>`)}
       ${addPhotos.map((ph, i) => html`<div class="note-ph" data-new="${i}"><img src="${ph.thumb}" alt=""><button type="button" class="note-ph-x" data-act="rm-new" data-i="${i}" aria-label="Tirar foto">${ic('x', 'i xs')}</button></div>`)}
-      <button type="button" class="note-ph-add" data-act="add-photo">${ic('camera', 'i')}<span>Foto</span></button>`);
+      <button type="button" class="note-ph-add" data-act="add-photo">${ic('camera', 'i')}<span>Foto</span></button>
+      <button type="button" class="note-ph-add" data-act="add-audio">${ic('mic', 'i')}<span>Áudio</span></button>`);
     for (const pid of keptIds()) {
       if (thumbs.has(pid)) continue;
       thumbs.set(pid, null);
@@ -204,8 +216,8 @@ export function openNoteEditor({ id = null, catId = null } = {}) {
   const changed = () => {
     const title = f.elements.title.value.trim();
     const text = body.value.replace(/\s+$/, '');
-    if (!prev) return !!(title || text.trim() || addPhotos.length);
-    return title !== (prev.title || '') || text !== (prev.body || '').replace(/\s+$/, '') || (cat || null) !== (prev.catId || null) || addPhotos.length > 0 || removeIds.size > 0;
+    if (!prev) return !!(title || text.trim() || addPhotos.length || addAudios.length);
+    return title !== (prev.title || '') || text !== (prev.body || '').replace(/\s+$/, '') || (cat || null) !== (prev.catId || null) || addPhotos.length > 0 || removeIds.size > 0 || addAudios.length > 0 || removeAudios.size > 0;
   };
 
   /** grava; devolve a nota, ou null se não havia o que gravar (nota nova vazia) */
@@ -213,14 +225,15 @@ export function openNoteEditor({ id = null, catId = null } = {}) {
     if (saved) return undefined;
     const title = f.elements.title.value.trim();
     const text = body.value.replace(/\s+$/, '');
-    if (!prev && !title && !text.trim() && !addPhotos.length) { saved = true; return undefined; } // nada escrito: não cria nota vazia
+    if (!prev && !title && !text.trim() && !addPhotos.length && !addAudios.length) { saved = true; return undefined; } // nada escrito: não cria nota vazia
     if (prev && !changed()) { saved = true; return prev; }
     saved = true;
-    return saveNote({ id: prev?.id, title, body: text, catId: cat || null }, { addPhotos, removePhotoIds: [...removeIds] });
+    return saveNote({ id: prev?.id, title, body: text, catId: cat || null }, { addPhotos, removePhotoIds: [...removeIds], addAudios: addAudios.map(({ data, mime, dur }) => ({ data, mime, dur })), removeAudioIds: [...removeAudios] });
   }
 
   renderCats();
   renderPhotos();
+  renderAudios();
   requestAnimationFrame(grow);
   if (!prev) setTimeout(() => body.focus(), 380);
   body.addEventListener('input', grow);
@@ -256,6 +269,16 @@ export function openNoteEditor({ id = null, catId = null } = {}) {
     }
     const act = b.dataset.act;
     if (act === 'add-photo') ctl.body.querySelector('[data-ref="files"]').click();
+    if (act === 'add-audio') {
+      const a = await recordAudio({ title: 'Áudio na nota' });
+      if (a) { const tmp = `new-${Date.now()}`; pendingAudio.set(tmp, a); addAudios.push({ tmp, ...a }); renderAudios(); }
+    }
+    if (act === 'aud-rm') {
+      const id = b.dataset.id;
+      const i = addAudios.findIndex((x) => x.tmp === id);
+      if (i >= 0) addAudios.splice(i, 1); else removeAudios.add(id);
+      renderAudios();
+    }
     if (act === 'rm-photo') { removeIds.add(b.dataset.pid); renderPhotos(); }
     if (act === 'rm-new') { addPhotos.splice(Number(b.dataset.i), 1); renderPhotos(); }
     if (act === 'new-cat') {

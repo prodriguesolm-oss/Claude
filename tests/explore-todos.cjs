@@ -198,10 +198,13 @@ const day = (offset) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDat
   await tab('agenda');
   if (await todosV().isVisible()) { await todosV().locator('[data-mode=day]').click(); await wait(400); } // a Agenda lembra o modo (estava em Afazeres)
   await page.locator('[data-ref=jump]').fill(dk(D2)); await wait(500);
-  await page.locator('[data-view=agenda]').evaluate((el) => { el.scrollTop = 0; }); await wait(300);
-  assert(await view('agenda').locator('.tl-ext').count() === 2 && /noite/i.test(await view('agenda').locator('.tl-ext').first().innerText()), 'o dia mostra o fim da noite anterior (e a madrugada seguinte)');
-  const firstHour = (await view('agenda').locator('.tl-hour span').first().innerText()).trim();
-  assert(firstHour === '22:00', `do dia anterior, só a partir das 22:00 (${firstHour})`);
+  // v23: a linha do tempo é contínua — rolando para cima, passa para a véspera (e o dia de cima acompanha)
+  const sod2 = new Date(D2).setHours(0, 0, 0, 0);
+  const origin = Number(await view('agenda').locator('.tl').getAttribute('data-origin'));
+  assert(sod2 - origin === 3 * 86400000 && await view('agenda').locator('.tl-dlab').count() === 7, 'a agenda monta 7 dias seguidos, com o escolhido no meio');
+  await page.locator('[data-view=agenda]').evaluate((el, t) => { const tl = el.querySelector('.tl'); const head = el.querySelector('.ag-head').getBoundingClientRect().bottom; el.scrollTop += tl.getBoundingClientRect().top + (t - Number(tl.dataset.origin)) / 60000 - head - 8; }, sod2 - 90 * 60000); await wait(500);
+  const selDay = Number(await page.locator('.wd.sel').getAttribute('data-day'));
+  assert(selDay === new Date(sod2 - 3600e3).setHours(0, 0, 0, 0), 'subindo além da meia-noite, o dia de cima passa para a véspera');
   const b = await view('agenda').locator('.tl-b', { hasText: 'Dormir' }).boundingBox();
   await drag(b.x + b.width / 2, b.y + 60, b.x + b.width / 2, b.y + 60 - 60);
   if (await page.locator('.as-wrap.open').count()) await page.locator('.as-wrap.open .as-cancel').click();

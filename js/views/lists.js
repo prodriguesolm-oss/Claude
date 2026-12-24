@@ -249,7 +249,6 @@ function histEntries() {
 
 const histFacets = () => [
   { id: 'kind', label: 'Tipo', mode: 'any', options: [['place', 'Locais', (x) => isPlaceKind(x.h.kind)], ['event', 'Eventos', (x) => x.h.kind === 'event']] },
-  { id: 'mark', label: 'Favorito/Date', mode: 'all', options: [['fav', '★ Favoritos', (x) => x.fav], ['date', '♥ Date', (x) => x.date]] },
   opinionSection((x) => x.flags),
   catSection((x) => x.cat),
   ...regionSections((x) => x.place),

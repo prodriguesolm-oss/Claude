@@ -42,21 +42,25 @@ borda mostra que tem mais).
 
 | Aba | Para quê |
 |---|---|
-| **Agenda** | A principal. Junta horários avulsos, eventos, visitas a locais e compromissos numa linha do tempo do dia (com a noite anterior e a madrugada seguinte). O alternador **Dia \| Afazeres** troca a linha do tempo pela lista de **Afazeres**: tudo o que está na agenda, dia a dia, aberta em **Hoje** (para baixo, o que vem; para cima, o que já passou). Em Afazeres entra tudo — visitas, eventos, compromissos e horários avulsos —, menos o que tiver **Não incluir em Afazeres** ligado no cadastro (ex.: dormir, trabalho). |
+| **Agenda** | A principal. Junta horários avulsos, eventos, visitas a locais e compromissos numa linha do tempo **contínua**: rolando para cima ou para baixo você passa de um dia para o outro. O alternador **Dia \| Afazeres** troca a linha do tempo pela lista de **Afazeres**: tudo o que está na agenda, dia a dia, aberta em **Hoje** (para baixo, o que vem; para cima, o que já passou). Em Afazeres entra tudo — visitas, eventos, compromissos e horários avulsos —, menos o que tiver **Não incluir em Afazeres** ligado no cadastro (ex.: dormir, trabalho). |
 | **Explorar** | **Locais** e **Eventos** na mesma aba, com o alternador "Locais 77 · Eventos 12" no topo (abre em Locais). Em cada lado: busca (nome, região, sub-região e observações), vários filtros ao mesmo tempo, ordenação e ★ favorito, ♥ Date e ✓ visitado/feito em coluna à direita de cada linha. Por padrão a lista vem separada em **Não visitados** e **Visitados**. Tocar num local abre a ficha dele (veja [Locais](#locais)). |
 | **Compromissos** | Lista da sua rotina, agrupada por frequência: **diário**, **semanal**, **mensal** ou **único**. |
 | **Favoritos** | ★ Favoritos (algo além de “gostei”), com filtro por tipo, e os filtros **👍 Gostei**, **👎 Não gostei** e **♥ Date**. Marcar ★ marca 👍 junto; 👎 tira ★ e 👍. Nas listas, o botão 👍 ao lado de cada local/evento cicla: sem avaliação → 👍 → 👎. Na ficha do local e nos cadastros há botões separados. Na atualização para a versão 22, os favoritos de até então viraram 👍 Gostei. |
 | **Histórico** | Locais visitados e eventos feitos, com a foto do local; o botão **ⓘ** de cada linha mostra quando e como foi marcado (por você, automático ou importado). Um mesmo local aparece uma vez só por dia. Filtros (tipo, ★, ♥, categoria) e ordenação. Compromissos e horários avulsos não entram. |
 | **Resumo** | Painel de horas: quanto tempo foi para cada tipo de programa (aventura, cultura, bares e restaurantes, outros) e para os compromissos com **Incluir no resumo** (ex.: trabalho, dormir), nos últimos 7 dias, 30 dias ou num período escolhido — em **total**, **por dia** ou **por dia útil**. Tocar num número abre a lista do que foi contado (com foto e horário) e um gráfico por dia. |
 | **To do** | Tarefas em **categorias que você cria** (Livros, Cursos, Filmes…). Cada categoria é uma seção que abre e fecha tocando no nome, com um **+** para adicionar. Tarefa: título, **prazo** (opcional, com aviso de "vence hoje" / "atrasada"), observações (opcional), ★ favorita e ✓ feita. As feitas ficam guardadas em **Feitas** dentro de cada categoria (o histórico). Filtros (pendentes, feitas, favoritas, com prazo, atrasadas), busca e ordem; **⚙** muda a ordem das categorias, renomeia e exclui. **Subtarefas**: cada tarefa pode ter partes menores — **soltas** (padrão, em qualquer ordem) ou **em etapas** (cada uma só pode ser marcada depois da anterior; ↑ ↓ no cadastro mudam a ordem). Feita a última, a tarefa fica feita. |
-| **Notas** | **Diário e Notas**: notas em categorias que você cria (Filosofia, Trabalho, Vida pessoal…), com título, texto e **fotos**. Cada nota guarda **quando foi criada** e **quando foi editada** pela última vez. Ordem por categoria, **Diário** (mês a mês, pela data de criação), editadas recentemente ou A–Z; filtros por categoria e "com fotos". Fechar a nota deslizando grava o que foi escrito; **Cancelar** pergunta antes de descartar. |
+| **Notas** | **Diário e Notas**: notas em categorias que você cria (Filosofia, Trabalho, Vida pessoal…), com título, texto, **fotos** e **áudios** (gravados na hora pelo microfone: toque para gravar, toque para parar, ouça e **Usar**; até 10 min cada). Cada nota guarda **quando foi criada** e **quando foi editada** pela última vez. Ordem por categoria, **Diário** (mês a mês, pela data de criação), editadas recentemente ou A–Z; filtros por categoria e "com fotos". Fechar a nota deslizando grava o que foi escrito; **Cancelar** pergunta antes de descartar. |
 
 ### Agenda
 - **Foto do local**: visitas e eventos mostram uma miniatura da foto do local no canto do bloco (quando o local tem
   foto e o bloco não está estreito). Em Afazeres a foto aparece à direita da linha.
 - **Cores pela classificação**: Aventura em verde, Cultura em amarelo, Bares e restaurantes em vermelho,
   Outros em ciano, sem classificação em cinza. Compromissos continuam azuis e horários avulsos, roxos.
-- **+** adiciona **Horário avulso** (só título e hora — ex.: "Shopping Leblon, comprar roupa", sem cadastrar
+- **Ir para…** (primeira opção do **+** e do toque num horário vazio): mostra as suas **regiões e sub-regiões**
+  (com busca) e a duração do deslocamento (15 min a 1h30; padrão 30 min). Tocar numa delas já cria o horário
+  avulso **"Ir para Floresta da Tijuca"** (ou "Ir para Leblon"…) naquele horário, marcado como *Deslocamento* —
+  sem digitar nada. Se bater com outro horário, o app pergunta o que fazer, como no resto da agenda.
+- **+** adiciona também **Horário avulso** (só título e hora — ex.: "Shopping Leblon, comprar roupa", sem cadastrar
   local nem compromisso), **Evento**, **Local (visita)** ou **Compromisso**. Tocar num horário vazio da linha do
   tempo já abre o menu com aquele horário.
 - **Local** e **Evento** abrem uma escolha com **busca e filtros** iguais aos das abas (Aventura, Cultura, Bares,
@@ -81,10 +85,18 @@ borda mostra que tem mais).
 - **Deslizar um bloco para a esquerda** tira da agenda (dá para voltar com ↶). Se era algo **que já tinha acontecido**,
   também sai do Histórico e o app pergunta **o que você fez nesse horário** (horário avulso, local, evento ou
   compromisso) para o Histórico ficar certo. Um local que só estava "visitado" por causa dele volta a não visitado.
-- **Virada da meia-noite**: cada dia mostra também o **fim da noite anterior (desde 22:00)** e a **madrugada
-  seguinte (até 06:00)**, num tom mais escuro. Dá para arrastar algo para atravessar a meia-noite sem trocar de dia — ex.:
-  "Dormir" das 00:00 do dia 28 puxado para começar 23:00 do dia 27, ou um bar das 23:00 às 02:00.
-- **Deslizar para os lados fora dos blocos** troca de dia (na faixa da semana, troca de semana). Tocar no mês abre o calendário.
+- **Rolagem contínua (versão 23)**: subindo além da meia-noite você entra no dia anterior; descendo, no seguinte. Na
+  meia-noite, um divisor mostra o dia ("Amanhã · sexta, 25 de dezembro"), e um dia sem nada mostra "livre". A faixa de
+  dias de cima e o título acompanham o dia que está passando logo abaixo do cabeçalho. Por trás, só **7 dias** ficam
+  montados na tela (o atual, 3 antes e 3 depois); quando você para de rolar perto da ponta, a janela anda junto, sem
+  pular. Se chegar na ponta rolando muito rápido, os botões **Dias antes de… / Dias depois de…** carregam mais 3 dias.
+  Medido com o processador 4× mais lento: ~30 ms para montar a janela — não pesa.
+- **Atravessar a meia-noite**: dá para arrastar um bloco para outro dia direto na linha do tempo (a tela rola
+  sozinha perto da borda) — ex.: "Dormir" das 00:00 do dia 28 puxado para começar 23:00 do dia 27, ou um bar das 23:00 às 02:00.
+- **Faixa de dias**: desliza para os lados com o dedo (para sempre num dia, 7 por tela; cerca de 4 meses, e anda junto
+  quando chega perto da ponta). Deslizar não troca o dia — tocar num dia abre ele. O mês do topo acompanha os dias que
+  aparecem; o 1º dia de cada mês tem a letra do dia da semana destacada. **Hoje** volta para hoje.
+- **Deslizar para os lados fora dos blocos** (na linha do tempo) vai para o dia anterior / seguinte. Tocar no mês abre o calendário.
 - **Editar um compromisso** (na aba Compromissos) só muda as ocorrências que **ainda não começaram**: as que já
   aconteceram — e a de hoje, se estiver em andamento — ficam como estavam. **Excluir** um compromisso que já
   aconteceu tira só as próximas ocorrências; o passado continua na agenda (e em Afazeres).
@@ -132,19 +144,24 @@ borda mostra que tem mais).
   - **Fotos**: quantas fotos quiser; a **principal** (★) é a usada na Agenda, nas listas, no Histórico e no Resumo.
     Tocar numa foto: ver, deslizar para as outras, **Definir como principal** ou excluir.
   - **Notas**: notas de visita (o que pedir, com quem foi, dicas), cada uma com a data em que foi criada (e editada).
+    **Gravar áudio** cria uma nota de áudio (o que estiver escrito vai junto). As *Observações* do cadastro do local
+    continuam só texto — para falar, use as Notas de visita. Áudios entram no backup; excluir a nota apaga o áudio.
 
 ### Filtros e ordenação (Locais, Eventos, escolha de local, Histórico, Afazeres, To do e Notas)
 - Os filtros são **menus**: uma linha com **um botão por tipo** de filtro. Tocar no botão abre a lista daquele tipo
   **por cima** da tela (não empurra nada), onde dá para **marcar vários**; **Pronto** ou tocar fora fecha. O botão mostra
   o que está ligado (ex.: "Cultura", ou "Categoria · 2"); **Limpar** no menu tira só aquele tipo, e **Limpar** no começo
   da linha tira todos. Tipo com uma opção só (ex.: *★ Favoritas* no To do) liga e desliga direto.
-  - Locais (e a escolha de local ao agendar) e Eventos: **Status** (não visitados / visitados), **Favorito/Date**,
+  - Locais (e a escolha de local ao agendar) e Eventos: **Status** (não visitados / visitados), **Avaliação**,
     **Categoria**, **Região** e **Sub-região** (em eventos, a região é a do local do evento; "visitado" = feito).
-  - Histórico: **Tipo** (locais / eventos), **Favorito/Date**, **Categoria**, **Região**, **Sub-região**.
+  - Histórico: **Tipo** (locais / eventos), **Avaliação**, **Categoria**, **Região**, **Sub-região**.
+  - **Avaliação** (versão 23, um menu só): **★ Favorito**, **👍 Gostei**, **👎 Não gostei** e **♥ Date**. Favorito,
+    Gostei e Não gostei valem qualquer um (o favorito conta como gostei); **Date soma** com eles — *Gostei + Date* = os
+    que você gostou e são date; *Favorito + Date* = os favoritos que são date; só *Date* = todos os dates.
   - Região e Sub-região só aparecem se houver regiões cadastradas; "Sem região" acha os locais que faltam preencher.
     Escolhida uma região, o menu de sub-regiões mostra só as dela.
   - Como se combinam: tipos diferentes se somam (*Cultura* + *Zona Sul* = cultura na Zona Sul); opções do mesmo tipo
-    valem qualquer uma (*Cultura* + *Aventura* = as duas); em **Favorito/Date**, marcar os dois = só o que é os dois.
+    valem qualquer uma (*Cultura* + *Aventura* = as duas); em **Avaliação**, o ♥ Date soma (veja acima).
   - O número de cada opção já diz quantos sobram se você marcar ela.
 - O botão **⇅** no canto de cima ordena a lista. A escolha vale enquanto o app está aberto (trocar de aba mantém);
   ao abrir o app de novo, cada lista volta à ordem padrão:
@@ -243,6 +260,7 @@ node tests/v19.cjs               # ficha do local redesenhada e cadastro (lista 
 node tests/v20.cjs               # filtros em menus, com região e sub-região
 node tests/v21.cjs               # To do: subtarefas soltas e em etapas
 node tests/v22.cjs               # 👍 Gostei / 👎 Não gostei; encurtar o vizinho ao corrigir o passado
+node tests/v23.cjs               # filtro Avaliação, faixa de dias e rolagem contínua, "Ir para…", áudios
 ```
 
 Estrutura:

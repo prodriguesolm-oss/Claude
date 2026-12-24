@@ -30,6 +30,8 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   };
   const save = async () => { await sheet().locator('[data-sheet="right"]').click(); await page.waitForTimeout(450); };
   const view = (id) => page.locator(`[data-view="${id}"]`);
+  // v23: a agenda é contínua (mostra vários dias); dayB(d) = só os blocos que começam no dia d
+  const dayB = (d) => view('agenda').locator(`.tl-b[data-d0="${new Date(d).setHours(0, 0, 0, 0)}"]`);
   const goDay = async (d) => { await page.locator('[data-ref=jump]').fill(dk(d)); await page.waitForTimeout(350); };
 
   await page.goto(APP_URL, { waitUntil: 'networkidle' });
@@ -184,7 +186,7 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   console.log('Agenda');
   await tab('agenda');
   await goDay(tue);
-  const blocksTue = await view('agenda').locator('.tl-b').allInnerTexts();
+  const blocksTue = await dayB(tue).allInnerTexts();
   console.log('   blocos terça:', blocksTue.map(t => t.replace(/\n/g,' | ')));
   assert(blocksTue.some(t => t.includes('Terapia')), 'Terapia aparece na terça');
   assert(blocksTue.some(t => t.includes('Ópera')), 'Ópera aparece na terça');
@@ -192,19 +194,19 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   await shot('10-agenda-tuesday');
 
   // adiar a terapia desta terça em +1 dia
-  await view('agenda').locator('.tl-b:has-text("Terapia")').click(); await page.waitForTimeout(500);
+  await dayB(tue).filter({ hasText: 'Terapia' }).click(); await page.waitForTimeout(500);
   await shot('11-occ-sheet');
   await sheet().locator('[data-shift="1440"]').click(); await page.waitForTimeout(600);
   await sheet().locator('[data-sheet=left]').click(); await page.waitForTimeout(400);
-  const afterTue = await view('agenda').locator('.tl-b').allInnerTexts();
+  const afterTue = await dayB(tue).allInnerTexts();
   assert(!afterTue.some(t => t.includes('Terapia')), 'terapia saiu desta terça');
-  await page.click('[data-act=next-week]'); await page.waitForTimeout(300);
-  const nextTue = await view('agenda').locator('.tl-b').allInnerTexts();
+  const tue2 = new Date(tue); tue2.setDate(tue2.getDate() + 7);
+  await goDay(tue2);
+  const nextTue = await dayB(tue2).allInnerTexts();
   assert(nextTue.some(t => t.includes('Terapia')), 'terapia continua na terça da semana seguinte');
-  await page.click('[data-act=prev-week]'); await page.waitForTimeout(300);
   const wed = new Date(tue); wed.setDate(wed.getDate() + 1);
   await goDay(wed);
-  const wedBlocks = await view('agenda').locator('.tl-b').allInnerTexts();
+  const wedBlocks = await dayB(wed).allInnerTexts();
   assert(wedBlocks.some(t => t.includes('Terapia')), 'terapia foi para quarta (só esta semana)');
   const n = await page.evaluate(async () => (await import('./js/store.js')).state.commitments.length);
   assert(n === 4, 'nenhum compromisso novo foi criado ao adiar');
@@ -226,7 +228,7 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   const conflictOpts = await page.locator('.as-wrap.open .as-btn').allInnerTexts();
   assert(conflictOpts.some(t => t.includes('Colocar “Visita guiada” depois')) && conflictOpts.some(t => t.includes('Manter sobreposto')), 'aviso oferece colocar o novo depois ou manter sobreposto');
   await page.locator('.as-btn:has-text("Só adiantar o fim de “Terapia”")').click(); await page.waitForTimeout(700);
-  const wedAfter = await view('agenda').locator('.tl-b').allInnerTexts();
+  const wedAfter = await dayB(wed).allInnerTexts();
   console.log('   quarta após conflito:', wedAfter.map(t => t.replace(/\n/g,' | ')));
   const terapiaRange = await page.evaluate(async (k) => {
     const { state } = await import('./js/store.js'); const sch = await import('./js/schedule.js'); const t = await import('./js/time.js');
@@ -246,7 +248,7 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await page.waitForTimeout(700);
   if (await page.locator('.as-wrap.open').count()) { await page.locator('.as-btn:has-text("Manter sobreposto")').click(); await page.waitForTimeout(600); }
-  const dragged = await view('agenda').locator('.tl-b').allInnerTexts();
+  const dragged = await dayB(wed).allInnerTexts();
   console.log('   após arrastar:', dragged.map(t => t.replace(/\n/g,' | ')));
   assert(dragged.some(t => t.includes('Visita guiada') && t.includes('12:30')), 'arrastar moveu o evento para 12:30 (com o empurrão em cascata)'.replace(' (com o empurrão em cascata)',''));
 
@@ -261,11 +263,11 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   await save();
   if (await page.locator('.as-wrap.open').count()) { await page.locator('.as-btn:has-text("Manter sobreposto")').click(); await page.waitForTimeout(500); }
   assert(await view('agenda').locator('.tl-b.k-item:has-text("Shopping Leblon")').count() === 1, 'horário avulso aparece na agenda');
-  await view('agenda').locator('.tl-b.k-item').click(); await page.waitForTimeout(500);
+  await view('agenda').locator('.tl-b.k-item:has-text("Shopping Leblon")').click(); await page.waitForTimeout(500);
   await shot('13c-item-sheet');
   await sheet().locator('[data-shift="60"]').click(); await page.waitForTimeout(500);
   await sheet().locator('[data-sheet=left]').click(); await page.waitForTimeout(400);
-  assert((await view('agenda').locator('.tl-b.k-item').innerText()).includes('19:00'), 'horário avulso adiado em 1h');
+  assert((await view('agenda').locator('.tl-b.k-item:has-text("Shopping Leblon")').innerText()).includes('19:00'), 'horário avulso adiado em 1h');
 
   // alternador Dia | Afazeres (Afazeres substituiu o antigo modo lista)
   await page.click('.ag-head [data-mode=todos]'); await page.waitForTimeout(400);

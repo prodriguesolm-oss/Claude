@@ -3,7 +3,7 @@
 import { state, removeFromAgenda, applyMoves, keepOnlyOption } from './store.js';
 import { expand, gapAfter, planPull, SCOPE_LABEL, inHistory } from './schedule.js';
 import { actionSheet, toast, esc } from './ui.js'; // toast só para dicas de uso, nunca para anunciar mudanças (há ↶ ↷)
-import { openVisitForm, openEventForm, openItemForm, openCommitmentForm, openPlacePicker, openEventPicker } from './forms.js';
+import { openVisitForm, openEventForm, openItemForm, openCommitmentForm, openPlacePicker, openEventPicker, openGotoPicker } from './forms.js';
 import { MIN, fmtHM, fmtRange, fmtDur, dayLabel, startOfDay, addDays } from './time.js';
 
 const endOfDay = (t) => addDays(startOfDay(t), 1);
@@ -21,6 +21,7 @@ export function setGapHint(h) {
 export function onGapHint(fn) { gapSubs.add(fn); return () => gapSubs.delete(fn); }
 
 export const KIND_ACTIONS = [
+  { label: 'Ir para… (escolher a região)', value: 'goto', icon: 'map' },
   { label: 'Horário avulso (só título)', value: 'item', icon: 'note' },
   { label: 'Local (visita)', value: 'visit', icon: 'pin' },
   { label: 'Evento', value: 'event', icon: 'ticket' },
@@ -35,6 +36,7 @@ export const KIND_ACTIONS = [
 export async function addInSlot(kind, prefill) {
   const planB = !!prefill.optionOf;
   if (kind === 'item') return openItemForm({ prefill });
+  if (kind === 'goto') return openGotoPicker({ prefill });
   if (kind === 'visit') {
     const id = await openPlacePicker(null, { title: planB ? 'Plano B: escolher local' : 'Escolher local' });
     if (!id) return null;

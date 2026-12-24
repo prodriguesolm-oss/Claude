@@ -15,15 +15,18 @@ import { offerPlanB, swipeRemove, findGap, openGapSheet, getGapHint, setGapHint,
 import { haptic, isIOS, isStandalone } from '../util.js';
 import { createTodosView } from './todos.js';
 import {
-  MIN, startOfDay, addDays, startOfWeek, dateKey, parseDateKey, atMinutes, fmtDayLong, fmtRange, fmtHM, fmtDur,
+  MIN, DAY, startOfDay, addDays, startOfWeek, dateKey, parseDateKey, atMinutes, fmtDayLong, fmtRange, fmtHM, fmtDur,
   dayLabel, MONTHS, MONTHS_SHORT, WD_LETTER, WD_LONG, cap, roundUp, minutesOfDay, pad,
 } from '../time.js';
 
 const PX = 1; // pixels por minuto (60px por hora)
-// a linha do tempo de um dia também mostra o fim da noite anterior (desde 22:00) e a madrugada seguinte (até 06:00):
-// assim dá para arrastar algo que atravessa a meia-noite (dormir 23h–8h30, bar 23h–2h) sem trocar de dia
-const EXT_B = 2 * 60; // minutos antes de 00:00
-const EXT_A = 6 * 60; // minutos depois de 24:00
+// v23: a linha do tempo é contínua — rolando para cima ou para baixo você passa pelos outros dias.
+// Só uma janela de dias fica montada na tela (o dia escolhido, 3 antes e 3 depois); quando você para de
+// rolar perto da ponta, a janela anda junto (sem pulo na tela). Assim fica leve mesmo rolando semanas.
+const WIN_B = 3; // dias montados antes do dia atual
+const WIN_A = 3; // e depois
+const REF = 24; // px abaixo do cabeçalho: o dia que passa nessa linha é o "dia atual" (faixa de dias e título)
+const STRIP_W = 8; // semanas da faixa de dias para cada lado (anda junto quando você chega perto da ponta)
 const SNAP = 15; // minutos
 const TAP_WAIT = 300; // ms para distinguir toque simples de toque triplo
 
@@ -40,6 +43,17 @@ export function createAgendaView() {
   let renderDeferred = false;
   let selKey = null; // bloco selecionado (com as bolinhas de início/fim)
   let tap = null; // contagem de toques no mesmo bloco (toque triplo = Plano B)
+  // janela de dias montada na linha do tempo [wStart, wEnd) e faixa de dias de cima [sStart, sEnd)
+  let wStart = addDays(selected, -WIN_B);
+  let wEnd = addDays(selected, WIN_A + 1);
+  let sStart = 0;
+  let sEnd = 0;
+  let revealPending = true; // a faixa de cima ainda precisa mostrar a semana do dia escolhido
+  let touching = false;
+  let idleTimer = 0;
+  let scrollRaf = 0;
+  let stripTimer = 0;
+  let stripRaf = 0;
 
   const els = {};
 
@@ -60,11 +74,7 @@ export function createAgendaView() {
             <button type="button" class="icon-btn" data-act="settings" aria-label="Ajustes">${ic('sliders', 'i sm')}</button>
           </div>
         </div>
-        <div class="ag-weekwrap">
-          <button type="button" class="wk-nav" data-act="prev-week" aria-label="Semana anterior">${ic('chevL', 'i sm')}</button>
-          <div class="ag-week" data-ref="week"></div>
-          <button type="button" class="wk-nav" data-act="next-week" aria-label="Próxima semana">${ic('chevR', 'i sm')}</button>
-        </div>
+        <div class="ag-weekwrap"><div class="ag-week" data-ref="week" aria-label="Dias (deslize para os lados)"></div></div>
         <div class="ag-sub">
           <div class="ag-daytitle" data-ref="daytitle"></div>
           ${modeSeg('day', 'mode')}
@@ -83,7 +93,14 @@ export function createAgendaView() {
 
     root.addEventListener('click', onClick);
     els.jump.addEventListener('change', () => { if (els.jump.value) select(startOfDay(parseDateKey(els.jump.value))); });
-    bindSwipe(els.week, (dir) => select(addDays(selected, 7 * dir)));
+    // faixa de dias: rola para os lados com o dedo (para em cada dia); o mês acompanha
+    els.week.addEventListener('scroll', onStripScroll, { passive: true });
+    // linha do tempo contínua: o dia atual acompanha a rolagem; parada perto da ponta, a janela anda
+    root.addEventListener('scroll', onScroll, { passive: true });
+    root.addEventListener('touchstart', () => { touching = true; }, { passive: true });
+    const lift = () => { touching = false; armIdle(); };
+    root.addEventListener('touchend', lift, { passive: true });
+    root.addEventListener('touchcancel', lift, { passive: true });
     // trocar de dia deslizando só fora dos blocos (deslizar um bloco para a esquerda tira ele da agenda)
     bindSwipe(els.body, (dir) => { if (mode === 'day') select(addDays(selected, dir)); }, (t) => !t.closest('.tl-b'));
     bindDrag(els.body);
@@ -101,10 +118,19 @@ export function createAgendaView() {
   function select(day) {
     if (startOfDay(day) !== selected) setGapHint(null);
     selected = startOfDay(day);
+    setWindow(selected);
     selKey = null;
     scrollPending = true;
+    revealPending = true;
     update();
   }
+
+  function setWindow(d) {
+    wStart = addDays(d, -WIN_B);
+    wEnd = addDays(d, WIN_A + 1);
+  }
+
+  const dayDiff = (a, b) => Math.round((b - a) / DAY);
 
   /** troca entre a linha do tempo do dia e a lista de Afazeres */
   function setMode(m, { render = true } = {}) {
@@ -152,8 +178,8 @@ export function createAgendaView() {
       }
       case 'gap-close': setGapHint(null); return;
       case 'today': select(Date.now()); return;
-      case 'prev-week': select(addDays(selected, -7)); return;
-      case 'next-week': select(addDays(selected, 7)); return;
+      case 'more-before': moveWindow(-WIN_B); return;
+      case 'more-after': moveWindow(WIN_A); return;
       case 'settings': openSettings(); return;
       case 'add': openAddChooser(defaultStartFor(selected)); return;
       case 'dismiss-hint': await updateSettings({ installHintDismissed: true }); return;
@@ -168,9 +194,9 @@ export function createAgendaView() {
       if (deselect()) return; // tocar fora só tira a seleção
       const r = tl.getBoundingClientRect();
       const min = Math.floor((e.clientY - r.top) / PX / SNAP) * SNAP;
-      if (min < -EXT_B || min >= 1440 + EXT_A) return; // vale também a noite anterior e a madrugada seguinte
-      showGhost(tl, min);
-      const at = atMinutes(dateKey(selected), min);
+      const at = wStart + min * MIN;
+      if (at < wStart || at >= wEnd) return;
+      showGhost(tl, min, at);
       openAddChooser(at, { gap: gapAt(at) });
     }
   }
@@ -208,8 +234,9 @@ export function createAgendaView() {
    * (do fim do item anterior — ou de agora — até ele) para oferecer "adiantar".
    */
   function gapAt(t) {
-    const de = addDays(selected, 1);
-    const occs = expand(state, selected, de);
+    const ds = startOfDay(t);
+    const de = addDays(ds, 1);
+    const occs = expand(state, ds, de);
     const live = occs.filter((o) => o.status !== 'done' && o.status !== 'missed' && o.status !== 'choose');
     if (live.some((o) => o.start <= t && o.end > t)) return null;
     const next = live.filter((o) => o.start >= t && o.start < de).sort((a, b) => a.start - b.start)[0];
@@ -228,12 +255,12 @@ export function createAgendaView() {
     return atMinutes(dateKey(day), 9 * 60);
   }
 
-  function showGhost(tl, min) {
+  function showGhost(tl, min, at) {
     const g = document.createElement('div');
     g.className = 'tl-ghost';
     g.style.top = `${min * PX}px`;
     g.style.height = `${60 * PX}px`;
-    g.textContent = `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
+    g.textContent = fmtHM(at);
     tl.appendChild(g);
     setTimeout(() => g.remove(), 900);
   }
@@ -244,39 +271,180 @@ export function createAgendaView() {
     if (!root) return;
     if (mode === 'todos') { todos.update(); return; }
     if (press?.active) { renderDeferred = true; return; }
+    const keep = scrollPending ? null : timeAtRef(); // o que está na tela não pula quando algo muda acima
     renderTop();
     renderHint();
     renderDay();
-    if (scrollPending) { scrollPending = false; requestAnimationFrame(scrollToRelevant); }
+    if (scrollPending) { scrollPending = false; requestAnimationFrame(scrollToRelevant); } else if (keep != null) keepAt(keep);
   }
 
   /** a cada minuto: a linha do "agora" anda (a lista de Afazeres só muda quando algo muda) */
   function tick() { if (mode === 'day') update(); }
 
   /** ao voltar para a aba: em Afazeres, volta para "Hoje" (como a antiga aba fazia) */
-  function onShow() { if (mode === 'todos') todos.onShow(); }
+  function onShow() {
+    if (mode === 'todos') { todos.onShow(); return; }
+    if (revealPending) revealSelected(false);
+    if (scrollPending) { scrollPending = false; requestAnimationFrame(scrollToRelevant); }
+  }
+
+  // ---------- faixa de dias (rola para os lados) ----------
 
   function renderTop() {
-    const d = new Date(selected);
-    els.month.textContent = `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
-    els.jump.value = dateKey(selected);
     const ws = startOfWeek(selected, 0);
-    const we = addDays(ws, 7);
-    const occs = expand(state, ws, we).filter((o) => o.status !== 'missed');
+    if (!sStart || selected < addDays(sStart, 7) || selected >= addDays(sEnd, -7)) {
+      sStart = addDays(ws, -7 * STRIP_W);
+      sEnd = addDays(ws, 7 * (STRIP_W + 1));
+      revealPending = true;
+    }
+    renderStrip();
+    renderMonth();
+    els.mode.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+  }
+
+  /** desenha os dias da faixa; anchor: o dia que deve continuar sendo o primeiro visível */
+  function renderStrip(anchor = null) {
+    const left = els.week.scrollLeft;
+    const same = els.week.dataset.from === String(sStart) && els.week.dataset.to === String(sEnd);
+    const occs = expand(state, sStart, sEnd).filter((o) => o.status !== 'missed');
+    const dots = new Map(); // dia -> até 3 cores
+    for (const o of occs) {
+      for (let d = startOfDay(o.start); d < o.end && d < sEnd; d = addDays(d, 1)) {
+        if (d < sStart) continue;
+        const a = dots.get(d) || [];
+        if (a.length < 3) { a.push(colorOf(o)); dots.set(d, a); }
+      }
+    }
     const today = startOfDay(Date.now());
-    const days = [];
-    for (let i = 0; i < 7; i++) {
-      const ds = addDays(ws, i);
-      const de = addDays(ds, 1);
-      const dots = occs.filter((o) => o.start < de && o.end > ds).slice(0, 3);
-      days.push(html`<button type="button" class="wd ${ds === selected ? 'sel' : ''} ${ds === today ? 'today' : ''}" data-day="${ds}" aria-label="${fmtDayLong(ds)}">
-        <span class="wd-l">${WD_LETTER[new Date(ds).getDay()]}</span>
-        <span class="wd-n">${new Date(ds).getDate()}</span>
-        <span class="wd-dots">${dots.map((o) => html`<i class="c-${colorOf(o)}"></i>`)}</span>
+    const cells = [];
+    for (let d = sStart; d < sEnd; d = addDays(d, 1)) {
+      const dd = new Date(d);
+      cells.push(html`<button type="button" class="wd ${d === selected ? 'sel' : ''} ${d === today ? 'today' : ''} ${dd.getDate() === 1 ? 'm1' : ''}" data-day="${d}" aria-label="${fmtDayLong(d)}">
+        <span class="wd-l">${WD_LETTER[dd.getDay()]}</span>
+        <span class="wd-n">${dd.getDate()}</span>
+        <span class="wd-dots">${(dots.get(d) || []).map((c) => html`<i class="c-${c}"></i>`)}</span>
       </button>`);
     }
-    setHTML(els.week, html`${days}`);
-    els.mode.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+    setHTML(els.week, html`${cells}`);
+    els.week.dataset.from = String(sStart);
+    els.week.dataset.to = String(sEnd);
+    const cw = els.week.firstElementChild?.offsetWidth || 0;
+    if (anchor != null && cw) els.week.scrollLeft = dayDiff(sStart, anchor) * cw;
+    else if (same && !revealPending) els.week.scrollLeft = left; // continua onde você deixou
+    if (revealPending) revealSelected(false);
+  }
+
+  /** a faixa mostra a semana do dia atual (se ele não estiver aparecendo) */
+  function revealSelected(smooth) {
+    const cell = els.week.querySelector(`[data-day="${selected}"]`);
+    const cw = cell?.offsetWidth || 0;
+    if (!cw) return; // aba escondida: faz isso ao aparecer
+    revealPending = false;
+    const x = dayDiff(sStart, selected) * cw;
+    const l = els.week.scrollLeft;
+    if (x >= l - 1 && x + cw <= l + els.week.clientWidth + 1) return;
+    const to = dayDiff(sStart, startOfWeek(selected, 0)) * cw;
+    if (smooth) els.week.scrollTo({ left: to, behavior: 'smooth' }); else els.week.scrollLeft = to;
+  }
+
+  /** primeiro dia visível na faixa */
+  function stripFirst() {
+    const cw = els.week.firstElementChild?.offsetWidth || 0;
+    return cw ? addDays(sStart, Math.round(els.week.scrollLeft / cw)) : selected;
+  }
+
+  /** o mês do dia atual; se você deslizou a faixa para longe dele, o mês dos dias que aparecem */
+  function renderMonth() {
+    let d = selected;
+    const first = stripFirst();
+    if (selected < first || selected >= addDays(first, 7)) d = addDays(first, 3);
+    const dd = new Date(d);
+    els.month.textContent = `${MONTHS[dd.getMonth()]} ${dd.getFullYear()}`;
+    els.jump.value = dateKey(selected);
+  }
+
+  function onStripScroll() {
+    if (!stripRaf) stripRaf = requestAnimationFrame(() => { stripRaf = 0; renderMonth(); });
+    clearTimeout(stripTimer);
+    stripTimer = setTimeout(() => { // parou perto da ponta: a faixa ganha mais semanas (sem mexer no que aparece)
+      const cw = els.week.firstElementChild?.offsetWidth || 0;
+      if (!cw) return;
+      const first = stripFirst();
+      if (dayDiff(sStart, first) >= 7 && dayDiff(first, sEnd) >= 14) return;
+      const ws = startOfWeek(addDays(first, 3), 0);
+      sStart = addDays(ws, -7 * STRIP_W);
+      sEnd = addDays(ws, 7 * (STRIP_W + 1));
+      renderStrip(first);
+    }, 200);
+  }
+
+  /** o dia atual mudou pela rolagem: só a faixa e o título (a linha do tempo fica como está) */
+  function paintSelected() {
+    if (selected < addDays(sStart, 7) || selected >= addDays(sEnd, -7)) { renderTop(); } else {
+      els.week.querySelectorAll('.wd.sel').forEach((b) => b.classList.remove('sel'));
+      els.week.querySelector(`[data-day="${selected}"]`)?.classList.add('sel');
+      revealSelected(true);
+      renderMonth();
+    }
+    renderDayTitle();
+  }
+
+  // ---------- rolagem contínua ----------
+
+  const refY = () => els.head.getBoundingClientRect().bottom + REF;
+  const tlEl = () => els.body.querySelector('.tl');
+
+  /** o horário que está passando na linha de referência (logo abaixo do cabeçalho) */
+  function timeAtRef() {
+    const tl = tlEl();
+    if (!tl || !root.clientHeight) return null;
+    return wStart + ((refY() - tl.getBoundingClientRect().top) / PX) * MIN;
+  }
+
+  /** rola para que o horário t fique de novo na linha de referência (só se mudou de lugar) */
+  function keepAt(t) {
+    const tl = tlEl();
+    if (!tl || !root.clientHeight) return;
+    const delta = tl.getBoundingClientRect().top + ((t - wStart) / MIN) * PX - refY();
+    if (Math.abs(delta) >= 1) root.scrollTop += delta;
+  }
+
+  function onScroll() {
+    if (scrollRaf) return;
+    scrollRaf = requestAnimationFrame(() => {
+      scrollRaf = 0;
+      if (mode !== 'day' || !root) return;
+      const t = timeAtRef();
+      if (t != null) {
+        const d = startOfDay(Math.min(Math.max(t, wStart), wEnd - 1));
+        if (d !== selected) { selected = d; paintSelected(); }
+      }
+      armIdle();
+    });
+  }
+
+  function armIdle() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(onIdle, 260);
+  }
+
+  /** parou de rolar: se o dia atual está perto da ponta da janela, a janela anda (o que aparece fica igual) */
+  function onIdle() {
+    if (mode !== 'day' || !root || touching || press) return; // ao soltar o dedo, confere de novo
+    if (dayDiff(wStart, selected) >= 2 && dayDiff(selected, wEnd) > 2) return;
+    const t = timeAtRef();
+    setWindow(selected);
+    renderDay();
+    if (t != null) keepAt(t);
+  }
+
+  /** botões nas pontas ("dias anteriores" / "mais dias"), caso você chegue nelas rolando rápido */
+  function moveWindow(days) {
+    const t = timeAtRef();
+    wStart = addDays(wStart, days);
+    wEnd = addDays(wEnd, days);
+    renderDay();
+    if (t != null) keepAt(t);
   }
 
   function renderHint() {
@@ -307,39 +475,54 @@ export function createAgendaView() {
     setHTML(els.hint, html`${parts}`);
   }
 
-  function renderDay() {
-    const now = Date.now();
+  /** título do dia atual: "Hoje, 24 dez · 5 itens" (+ conflitos / opções para escolher) */
+  function renderDayTitle(now = Date.now()) {
     const ds = selected;
     const de = addDays(ds, 1);
-    const vs = ds - EXT_B * MIN; // começo do que aparece (18:00 do dia anterior)
-    const ve = de + EXT_A * MIN; // fim do que aparece (06:00 do dia seguinte)
-    const shown = expand(state, vs, ve, now);
-    const occs = shown.filter((o) => o.start < de && o.end > ds); // as do dia escolhido (contagens, "dia livre")
-    const items = layoutColumns(shown.map((o) => ({ o, s: Math.max(o.start, vs), e: Math.min(o.end, ve) })));
-    const conflicts = items.filter((i) => i.conflict && i.o.start < de && i.o.end > ds).length;
+    const occs = expand(state, ds, de, now).filter((o) => o.start < de && o.end > ds);
+    const conflicts = layoutColumns(occs.map((o) => ({ o, s: o.start, e: o.end }))).filter((i) => i.conflict).length;
     const active = occs.filter((o) => o.status !== 'missed').length;
     const toChoose = new Set(occs.filter((o) => o.status === 'choose').map((o) => o.opt?.g)).size;
     const dd = new Date(ds);
     const shortDay = `${cap(WD_LONG[dd.getDay()].split('-')[0])}, ${dd.getDate()} ${MONTHS_SHORT[dd.getMonth()]}`;
     const rel = dayLabel(ds, now);
     const title = rel === 'Hoje' || rel === 'Amanhã' || rel === 'Ontem' ? `${rel}, ${dd.getDate()} ${MONTHS_SHORT[dd.getMonth()]}` : shortDay;
-    setHTML(els.daytitle, html`${title}${active && !toChoose ? html` <span class="muted">· ${active} ${active === 1 ? 'item' : 'itens'}</span>` : ''}${conflicts ? html` <span class="warn-text">· ${ic('alert', 'i xxs')} ${conflicts}</span>` : ''}${toChoose ? html` <span class="choose-text">· escolha ${toChoose === 1 ? 'a opção' : `${toChoose} opções`}</span>` : ''}`);
+    setHTML(els.daytitle, html`${title}${active && !toChoose ? html` <span class="muted">· ${active} ${active === 1 ? 'item' : 'itens'}</span>` : ''}${!active ? html` <span class="muted">· livre</span>` : ''}${conflicts ? html` <span class="warn-text">· ${ic('alert', 'i xxs')} ${conflicts}</span>` : ''}${toChoose ? html` <span class="choose-text">· escolha ${toChoose === 1 ? 'a opção' : `${toChoose} opções`}</span>` : ''}`);
+  }
 
-    const y = (t) => ((t - ds) / MIN) * PX;
-    const total = ((de - ds) / MIN) * PX;
+  /** a linha do tempo da janela de dias (contínua: um dia emenda no outro) */
+  function renderDay() {
+    const now = Date.now();
+    const vs = wStart;
+    const ve = wEnd;
+    const shown = expand(state, vs, ve, now);
+    const items = layoutColumns(shown.map((o) => ({ o, s: Math.max(o.start, vs), e: Math.min(o.end, ve) })));
+    renderDayTitle(now);
+
+    const y = (t) => ((t - vs) / MIN) * PX;
+    const total = y(ve);
+    const today = startOfDay(now);
     const hours = [];
-    for (let h = -EXT_B / 60; h <= 24 + EXT_A / 60; h++) {
-      const ext = h < 0 || h > 24;
-      hours.push(html`<div class="tl-hour ${ext ? 'ext' : ''} ${h === 0 || h === 24 ? 'midnight' : ''}" style="top:${h * 60 * PX}px"><span>${h === 24 + EXT_A / 60 ? '' : `${pad((h + 24) % 24)}:00`}</span></div>`);
+    const marks = [];
+    for (let d = vs; d < ve; d = addDays(d, 1)) {
+      const dd = new Date(d);
+      const k = dateKey(d);
+      const rel = dayLabel(d, now);
+      const wdName = cap(WD_LONG[dd.getDay()].split('-')[0]);
+      const near = rel === 'Hoje' || rel === 'Amanhã' || rel === 'Ontem';
+      // na meia-noite: um divisor com o dia (como nos apps de mensagem), e um aviso discreto se ele está livre
+      hours.push(html`<div class="tl-hour midnight" style="top:${y(d)}px"><span>00:00</span></div>
+        <div class="tl-dlab ${d === today ? 'today' : ''}" data-d="${d}" style="top:${y(d)}px">${near ? html`<b>${rel}</b> · ` : ''}${near ? wdName.toLowerCase() : html`<b>${wdName}</b>`}, ${dd.getDate()} de ${MONTHS[dd.getMonth()].toLowerCase()}</div>`);
+      for (let h = 1; h < 24; h++) hours.push(html`<div class="tl-hour" style="top:${y(atMinutes(k, h * 60))}px"><span>${pad(h)}:00</span></div>`);
+      const de = addDays(d, 1);
+      if (!shown.some((o) => o.status !== 'missed' && o.start < de && o.end > d)) {
+        marks.push(html`<div class="tl-free" style="top:${y(atMinutes(k, 8 * 60))}px">${ic('sparkle', 'i xs')} ${cap(WD_LONG[dd.getDay()].split('-')[0])} livre — toque num horário para adicionar</div>`);
+      }
     }
-    const dayName = (t) => { const d = new Date(t); return `${WD_LONG[d.getDay()].split('-')[0]}, ${d.getDate()}`; };
-    const zones = html`<div class="tl-ext" style="top:${-EXT_B * PX}px;height:${EXT_B * PX}px"><span>${dayName(addDays(ds, -1))} · noite</span></div>
-      <div class="tl-ext" style="top:${total}px;height:${EXT_A * PX}px"><span>${dayName(de)} · madrugada</span></div>`;
 
     const placeById = new Map(state.places.map((p) => [p.id, p]));
     const blocks = items.map((it) => {
       const o = it.o;
-      const outside = o.end <= ds || o.start >= de; // só na noite anterior / madrugada seguinte
       const top = y(it.s);
       const h = Math.max(24, y(it.e) - top - 2);
       const compact = h < 44;
@@ -351,7 +534,7 @@ export function createAgendaView() {
       // foto do local (visita) ou do local do evento: miniatura discreta no canto, se o bloco não for estreito
       const ph = (o.kind === 'visit' || o.kind === 'event') && o.placeId ? placeById.get(o.placeId)?.thumb : null;
       const showPh = !!ph && it.cols <= 2;
-      return html`<div class="tl-b c-${colorOf(o)} k-${o.kind} st-${o.status} ${it.conflict ? 'conflict' : ''} ${compact ? 'compact' : ''} ${isOpt ? 'is-opt' : ''} ${outside ? 'ext-b' : ''} ${showPh ? 'has-ph' : ''}" data-key="${o.key}" data-start="${o.start}" data-end="${o.end}" data-cs="${o.start < vs ? 1 : 0}" data-ce="${o.end > ve ? 1 : 0}" style="top:${top}px;height:${h}px;left:${left};width:${width}">
+      return html`<div class="tl-b c-${colorOf(o)} k-${o.kind} st-${o.status} ${it.conflict ? 'conflict' : ''} ${compact ? 'compact' : ''} ${isOpt ? 'is-opt' : ''} ${showPh ? 'has-ph' : ''}" data-key="${o.key}" data-start="${o.start}" data-end="${o.end}" data-d0="${startOfDay(o.start)}" data-cs="${o.start < vs ? 1 : 0}" data-ce="${o.end > ve ? 1 : 0}" style="top:${top}px;height:${h}px;left:${left};width:${width}">
         <div class="tl-b-t">${isOpt ? html`<span class="opt-tag">${o.opt.letter}</span>` : ''}${it.conflict ? ic('alert', 'i xxs warn-ic') : ''}${o.status === 'done' ? ic('check', 'i xxs') : ''}${o.remind != null && (o.status === 'planned' || o.status === 'ongoing') ? ic('bell', 'i xxs bell-ic') : ''}${o.title}${compact ? html`<span class="tl-b-inline"> · ${fmtHM(o.start)}</span>` : ''}</div>
         ${compact ? '' : html`<div class="tl-b-s">${fmtRange(o.start, o.end)}${sub ? ` · ${sub}` : ''}</div>`}
         ${o.recurring ? html`<span class="tl-b-rep">${ic('repeat', 'i xxs')}</span>` : ''}
@@ -362,32 +545,35 @@ export function createAgendaView() {
 
     const nowLine = now >= vs && now < ve ? html`<div class="tl-now" style="top:${y(now)}px"><span>${fmtHM(now)}</span></div>` : '';
 
-    // depois de encurtar algo: botão "Adiantar" dentro do espaço que ficou livre (some ao usar, fechar ou trocar de dia)
+    // depois de encurtar algo: botão "Adiantar" dentro do espaço que ficou livre (some ao usar ou fechar)
     let gapBtn = '';
     const gh = getGapHint();
-    if (gh && gh.from >= ds && gh.from < de) {
+    if (gh && gh.from >= vs && gh.from < ve) {
       const g = findGap(gh.from, { excludeKey: gh.excludeKey });
       if (g && g.from === gh.from) {
         // logo abaixo do que foi encurtado (blocos curtos têm altura mínima de 24px), alinhado à direita
         const prev = g.occs.find((o) => o.key === gh.excludeKey);
-        const prevBottom = prev ? y(Math.max(prev.start, ds)) + Math.max(24, y(prev.end) - y(Math.max(prev.start, ds)) - 2) : y(g.from);
+        const prevBottom = prev ? y(Math.max(prev.start, vs)) + Math.max(24, y(prev.end) - y(Math.max(prev.start, vs)) - 2) : y(g.from);
         const room = y(g.next.start) - prevBottom;
         const top = prevBottom + Math.max(3, (room - 32) / 2);
         gapBtn = html`<div class="tl-gap" style="top:${top}px"><button type="button" class="tl-gap-go" data-act="gap">${ic('arrowUp', 'i xs')} Adiantar <small>· ${fmtDur(g.gap / MIN)} livres</small></button><button type="button" class="tl-gap-x" data-act="gap-close" aria-label="Deixar o espaço">${ic('x', 'i xs')}</button></div>`;
       }
     }
 
+    const fmtShort = (t) => { const d = new Date(t); return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`; };
     setHTML(els.body, html`
-      ${occs.length ? '' : html`<div class="day-empty">${ic('sparkle', 'i sm')} Dia livre. Toque num horário ou no <b>+</b> para adicionar.</div>`}
-      <div class="tl" style="margin-top:${EXT_B * PX + 14}px;height:${total + EXT_A * PX + 10}px">${zones}${hours}${blocks}${nowLine}${gapBtn}</div>`);
+      <button type="button" class="tl-more" data-act="more-before">${ic('arrowUp', 'i xs')} Dias antes de ${fmtShort(vs)}</button>
+      <div class="tl" data-origin="${vs}" style="height:${total + 10}px">${hours}${marks}${blocks}${nowLine}${gapBtn}</div>
+      <button type="button" class="tl-more down" data-act="more-after">${ic('arrowUp', 'i xs')} Dias depois de ${fmtShort(addDays(ve, -1))}</button>`);
     syncSelection();
   }
 
+  /** ao escolher um dia: mostra a partir de agora (hoje) ou do primeiro item (outros dias) */
   function scrollToRelevant() {
-    if (!root) return;
-    if (mode !== 'day') return;
-    const tl = root.querySelector('.tl');
+    if (!root || mode !== 'day') return;
+    const tl = tlEl();
     if (!tl) return;
+    if (!root.clientHeight) { scrollPending = true; return; } // aba escondida: faz isso ao aparecer
     const now = Date.now();
     let targetMin;
     if (startOfDay(now) === selected) targetMin = minutesOfDay(now) - 90;
@@ -395,8 +581,10 @@ export function createAgendaView() {
       const first = expand(state, selected, addDays(selected, 1)).find((o) => o.start >= selected);
       targetMin = first ? minutesOfDay(first.start) - 30 : 7 * 60 - 30;
     }
-    targetMin = Math.max(0, Math.min(targetMin, 24 * 60));
-    root.scrollTop = Math.max(0, tl.offsetTop + targetMin * PX - els.head.offsetHeight - 8);
+    targetMin = Math.max(0, Math.min(targetMin, 22 * 60));
+    const t = atMinutes(dateKey(selected), targetMin);
+    const delta = tl.getBoundingClientRect().top + ((t - wStart) / MIN) * PX - (els.head.getBoundingClientRect().bottom + 8);
+    root.scrollTop += delta;
   }
 
   // ---------- gestos ----------
@@ -427,7 +615,7 @@ export function createAgendaView() {
     const LONG = 350;
     const EDGE = 16; // px da borda de baixo que redimensiona direto
     const tlTop = () => container.querySelector('.tl').getBoundingClientRect().top;
-    const snapAbs = (t) => selected + Math.round((t - selected) / MIN / SNAP) * SNAP * MIN;
+    const snapAbs = (t) => wStart + Math.round((t - wStart) / MIN / SNAP) * SNAP * MIN;
     let raf = 0;
 
     // ----- deslizar para a esquerda (tirar da agenda) -----
@@ -459,9 +647,9 @@ export function createAgendaView() {
       if (!p) return;
       if (p.kind === 'swipe') { paintSwipe(); return; }
       const raw = (p.lastY - tlTop() - p.yTl0) / PX; // minutos desde o início do gesto (acompanha a rolagem)
-      const ds = selected;
-      const vs = ds - EXT_B * MIN; // dá para levar até a noite anterior / madrugada seguinte
-      const ve = addDays(selected, 1) + EXT_A * MIN;
+      const ds = wStart; // dá para levar para qualquer dia da janela (a tela rola sozinha perto das bordas)
+      const vs = wStart;
+      const ve = wEnd;
       const step = SNAP * MIN;
       let ns = p.s0;
       let ne = p.e0;

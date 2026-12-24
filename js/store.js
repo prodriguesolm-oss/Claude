@@ -415,20 +415,36 @@ export async function savePlace(input, photo) {
 
 // ---------- notas de visita (dentro do local) ----------
 
-export async function addPlaceNote(placeId, text) {
+/** audio (opcional): { data, mime, dur } — a nota pode ser só o áudio */
+export async function addPlaceNote(placeId, text, audio = null) {
   const p = findPlace(placeId);
   const t = String(text || '').trim();
-  if (!p || !t) return null;
+  if (!p || (!t && !audio)) return null;
   const now = Date.now();
+  const ops = [];
   const note = { id: uid(), text: t, createdAt: now, updatedAt: now };
-  await commit([put('places', { ...p, visitNotes: [note, ...(p.visitNotes || [])], updatedAt: now })]);
+  if (audio) {
+    const aid = uid();
+    ops.push(put('photos', { id: aid, placeId, kind: 'audio', audio: audio.data, mime: audio.mime, dur: audio.dur, createdAt: now }));
+    note.audioIds = [aid];
+    note.audioDur = audio.dur;
+  }
+  ops.push(put('places', { ...p, visitNotes: [note, ...(p.visitNotes || [])], updatedAt: now }));
+  await commit(ops);
   return note;
+}
+
+/** áudio gravado (data URL) pelo id */
+export async function getAudio(id) {
+  const rec = id ? await db.get('photos', id) : null;
+  return rec?.audio || null;
 }
 
 export async function updatePlaceNote(placeId, noteId, text) {
   const p = findPlace(placeId);
   const t = String(text || '').trim();
-  if (!p || !t) return;
+  const has = (p?.visitNotes || []).find((n) => n.id === noteId);
+  if (!p || !has || (!t && !(has.audioIds || []).length)) return; // nota só com áudio pode ficar sem texto
   const now = Date.now();
   await commit([put('places', { ...p, visitNotes: (p.visitNotes || []).map((n) => (n.id === noteId ? { ...n, text: t, updatedAt: now } : n)), updatedAt: now })]);
 }
@@ -436,7 +452,8 @@ export async function updatePlaceNote(placeId, noteId, text) {
 export async function deletePlaceNote(placeId, noteId) {
   const p = findPlace(placeId);
   if (!p) return;
-  await commit([put('places', { ...p, visitNotes: (p.visitNotes || []).filter((n) => n.id !== noteId), updatedAt: Date.now() })]);
+  const n = (p.visitNotes || []).find((x) => x.id === noteId);
+  await commit([...(n?.audioIds || []).map((aid) => del('photos', aid)), put('places', { ...p, visitNotes: (p.visitNotes || []).filter((x) => x.id !== noteId), updatedAt: Date.now() })]);
 }
 
 // ---------- regiões e sub-regiões ----------
@@ -604,7 +621,7 @@ export async function deleteTask(id) {
  * input: { id?, catId, title, body }. addPhotos: [{full, thumb}] novas fotos; removePhotoIds: fotos tiradas.
  * Guarda quando a nota foi criada e a última vez que foi editada.
  */
-export async function saveNote(input, { addPhotos = [], removePhotoIds = [] } = {}) {
+export async function saveNote(input, { addPhotos = [], removePhotoIds = [], addAudios = [], removeAudioIds = [] } = {}) {
   const now = Date.now();
   const prev = input.id ? state.notes.find((n) => n.id === input.id) : null;
   const n = { title: '', body: '', catId: null, photoIds: [], ...prev, ...input, id: prev?.id || input.id || uid(), createdAt: prev?.createdAt || now };
@@ -619,11 +636,23 @@ export async function saveNote(input, { addPhotos = [], removePhotoIds = [] } = 
     ops.push(put('photos', { id, noteId: n.id, full: ph.full, thumb: ph.thumb, createdAt: now }));
   }
   n.photoIds = ids;
+  // áudios: { data, mime, dur } novos; os tirados saem do banco
+  const aids = (n.audioIds || []).filter((x) => !removeAudioIds.includes(x));
+  const durs = { ...(n.audioDurs || {}) };
+  for (const aid of removeAudioIds) { ops.push(del('photos', aid)); delete durs[aid]; }
+  for (const a of addAudios) {
+    const aid = uid();
+    aids.push(aid);
+    durs[aid] = a.dur;
+    ops.push(put('photos', { id: aid, noteId: n.id, kind: 'audio', audio: a.data, mime: a.mime, dur: a.dur, createdAt: now }));
+  }
+  n.audioIds = aids;
+  n.audioDurs = durs;
   // miniatura da nota (a da primeira foto), para a lista não precisar abrir o banco de fotos
   if (!ids.length) n.thumb = null;
   else if (!n.thumb || ids[0] !== (prev?.photoIds || [])[0]) n.thumb = newThumbs.get(ids[0]) || await getPhotoThumb(ids[0]);
   // "editada" = mudou o texto ou as fotos (só trocar de categoria não conta)
-  const changed = !prev || prev.title !== n.title || prev.body !== n.body || addPhotos.length || removePhotoIds.length;
+  const changed = !prev || prev.title !== n.title || prev.body !== n.body || addPhotos.length || removePhotoIds.length || addAudios.length || removeAudioIds.length;
   n.updatedAt = changed ? now : prev.updatedAt;
   ops.push(put('notes', n));
   await commit(ops);
@@ -633,7 +662,7 @@ export async function saveNote(input, { addPhotos = [], removePhotoIds = [] } = 
 export async function deleteNote(id) {
   const n = state.notes.find((x) => x.id === id);
   if (!n) return;
-  await commit([...(n.photoIds || []).map((pid) => del('photos', pid)), del('notes', id)]);
+  await commit([...[...(n.photoIds || []), ...(n.audioIds || [])].map((pid) => del('photos', pid)), del('notes', id)]);
 }
 
 export function placeDependents(id) {
@@ -648,7 +677,7 @@ export async function deletePlace(id) {
   await commit([
     ...events.map((e) => del('events', e.id)),
     ...visits.map((v) => del('visits', v.id)),
-    ...[...new Set([id, ...placePhotoIds(findPlace(id))])].map((pid) => del('photos', pid)),
+    ...[...new Set([id, ...placePhotoIds(findPlace(id)), ...(findPlace(id)?.visitNotes || []).flatMap((n) => n.audioIds || [])])].map((pid) => del('photos', pid)),
     del('places', id),
   ]);
 }
@@ -1079,7 +1108,7 @@ export async function importData(data) {
   const ops = [];
   for (const s of [...COLLECTIONS, 'photos']) ops.push({ type: 'clear', store: s });
   for (const s of COLLECTIONS) for (const v of data[s] || []) if (v && v.id && !(s === 'history' && !inHistory(v.kind))) ops.push(put(s, v)); // Histórico: só locais e eventos
-  for (const p of data.photos || []) if (p && p.id && p.full) ops.push(put('photos', p));
+  for (const p of data.photos || []) if (p && p.id && (p.full || p.audio)) ops.push(put('photos', p)); // fotos e áudios
   ops.push(put('meta', { key: 'settings', value: { ...DEFAULT_SETTINGS, ...(data.settings || {}) } }));
   ops.push(put('meta', { key: 'lastSweep', value: data.lastSweep || Date.now() }));
   await db.tx(ops);

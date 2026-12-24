@@ -76,8 +76,8 @@ const J = (x) => JSON.stringify(x);
   await bar.locator('[data-act=opinion]').click(); await wait(300);
   assert(J(await flags('Bar Bukowski')) === J({ fav: false, liked: false, disliked: true }), '👎 tira o ★ (não dá para ser favorito e não gostar)');
   // filtro Avaliação
-  await page.locator('[data-pane=places] [data-fdrop=opinion]').click(); await wait(250);
-  assert(J(await page.locator('[data-pane=places] .fmenu .fopt .grow').allInnerTexts()) === J(['👍 Gostei', '👎 Não gostei', 'Sem avaliação']), 'filtro "Avaliação": Gostei, Não gostei, Sem avaliação');
+  await page.locator('[data-pane=places] [data-fdrop=mark]').click(); await wait(250);
+  assert(J(await page.locator('[data-pane=places] .fmenu .fopt .grow').allInnerTexts()) === J(['★ Favorito', '👍 Gostei', '👎 Não gostei', '♥ Date']), 'filtro "Avaliação" (um menu só): Favorito, Gostei, Não gostei, Date');
   await page.locator('[data-pane=places] .fmenu [data-chip=dislike]').click(); await wait(250);
   await page.locator('[data-pane=places] [data-fclose]').click(); await wait(200);
   assert(J(await page.locator('[data-pane=places] .row .row-title').allInnerTexts()) === J(['Bar Bukowski']), 'filtro 👎 Não gostei');
