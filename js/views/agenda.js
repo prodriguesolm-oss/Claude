@@ -512,7 +512,7 @@ export function createAgendaView() {
       const near = rel === 'Hoje' || rel === 'Amanhã' || rel === 'Ontem';
       // na meia-noite: um divisor com o dia (como nos apps de mensagem), e um aviso discreto se ele está livre
       hours.push(html`<div class="tl-hour midnight" style="top:${y(d)}px"><span>00:00</span></div>
-        <div class="tl-dlab ${d === today ? 'today' : ''}" data-d="${d}" style="top:${y(d)}px">${near ? html`<b>${rel}</b> · ` : ''}${near ? wdName.toLowerCase() : html`<b>${wdName}</b>`}, ${dd.getDate()} de ${MONTHS[dd.getMonth()].toLowerCase()}</div>`);
+        <div class="tl-dlab ${d === today ? 'today' : ''}" data-d="${d}" style="top:${y(d)}px">${near ? html`<b>${rel}</b> · ${wdName.slice(0, 3).toLowerCase()}` : html`<b>${wdName}</b>`}, ${dd.getDate()} ${MONTHS_SHORT[dd.getMonth()]}</div>`);
       for (let h = 1; h < 24; h++) hours.push(html`<div class="tl-hour" style="top:${y(atMinutes(k, h * 60))}px"><span>${pad(h)}:00</span></div>`);
       const de = addDays(d, 1);
       if (!shown.some((o) => o.status !== 'missed' && o.start < de && o.end > d)) {
