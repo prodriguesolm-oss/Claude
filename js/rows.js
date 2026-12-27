@@ -2,11 +2,11 @@
 import { html, ic, toast } from './ui.js';
 import { state, toggleFavorite, toggleDate, setPlaceVisited, setEventDone, cycleOpinion } from './store.js';
 import { placeThumb, catBadge, starBtn, dateBtn, likeBtn } from './widgets.js';
-import { dayLabel, fmtHM, fmtRange, MONTHS_SHORT, WD_CAP, fmtMin, fmtDateShort, dateKey, parseDateKey } from './time.js';
+import { dayLabel, fmtHM, fmtRange, MONTHS_SHORT, WD_CAP, fmtMin, fmtDateShort, dateKey, parseDateKey, fmtDur, MIN } from './time.js';
 import { nextOccurrence, FREQ_LABEL, colorOf } from './schedule.js';
 import { KIND_ICON } from './icons.js';
 import { haptic } from './util.js';
-import { placeArea } from './places.js';
+import { placeArea, agoLabel } from './places.js';
 import { openPlaceDetail } from './sheets.js';
 import { openEventForm, openCommitmentForm } from './forms.js';
 
@@ -23,13 +23,20 @@ export function upcomingByPlace(now = Date.now()) {
   return m;
 }
 
-export function placeRow(p, upcoming) {
+/** vs: números das idas ao local (allPlaceVisitStats) — vezes, horas no total e a última */
+export function placeRow(p, upcoming, vs = null) {
+  const stats = vs && vs.count ? html`<div class="row-stats" title="${vs.estimated ? 'Idas sem horário na agenda contam como 1 hora' : ''}">
+      <span class="rs-n">${ic('check', 'i xxs')}<b>${vs.count}</b> ${vs.count === 1 ? 'visita' : 'visitas'}</span>
+      <span class="rs-h">${ic('clock', 'i xxs')}<b>${vs.estimated ? '~' : ''}${fmtDur(Math.round(vs.totalMs / MIN))}</b></span>
+      ${vs.last != null ? html`<span class="rs-l">última ${agoLabel(vs.daysSince)}</span>` : ''}
+    </div>` : '';
   return html`<div class="row" data-act="open-place" data-id="${p.id}" role="button" tabindex="0">
     ${placeThumb(p)}
     <div class="row-main">
       <div class="row-title">${p.name}</div>
       ${placeArea(state, p) ? html`<div class="row-sub">${placeArea(state, p)}</div>` : ''}
-      <div class="row-meta">${catBadge(p.category)}${p.visited ? html`<span class="badge ok">${ic('check', 'i xs')} Visitado${p.visitedAt ? ` · ${fmtDateShort(p.visitedAt)}` : ''}</span>` : ''}${upcoming ? html`<span class="badge info">${ic('calendar', 'i xs')} ${dayLabel(upcoming.start)} ${fmtHM(upcoming.start)}</span>` : ''}</div>
+      <div class="row-meta">${catBadge(p.category)}${p.visited && !stats ? html`<span class="badge ok">${ic('check', 'i xs')} Visitado${p.visitedAt ? ` · ${fmtDateShort(p.visitedAt)}` : ''}</span>` : ''}${upcoming ? html`<span class="badge info">${ic('calendar', 'i xs')} ${dayLabel(upcoming.start)} ${fmtHM(upcoming.start)}</span>` : ''}</div>
+      ${stats}
     </div>
     <div class="tgls v">
       ${starBtn('place', p)}

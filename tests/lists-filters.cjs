@@ -122,7 +122,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   assert(J(await view('places').locator('.sec-h span').allTextContents()) === J(['Não visitados', 'Visitados']), 'por padrão: blocos "Não visitados" e depois "Visitados"');
   await view('places').locator('.sort-btn').click(); await wait(400);
   const sortOpts = await page.locator('.as-wrap.open .as-btn:not(.as-cancel)').allInnerTexts();
-  assert(sortOpts.length === 7 && /✓ Padrão/.test(sortOpts[0]), `menu "Ordenar por" (${sortOpts.join(' | ')})`);
+  assert(sortOpts.length === 8 && /✓ Padrão/.test(sortOpts[0]) && sortOpts.includes('Mais visitados (vezes, depois horas)'), `menu "Ordenar por" (${sortOpts.join(' | ')})`);
   await shot('02-ordenar');
   await asBtn('Adicionados recentemente').click(); await wait(500);
   assert(J((await placeNames()).slice(0, 3)) === J(['Confeitaria Colombo', 'Feira da Glória', 'Mirante Dona Marta']), 'Adicionados recentemente: o último cadastrado primeiro');

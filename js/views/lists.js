@@ -11,7 +11,7 @@ import { KIND_ICON } from '../icons.js';
 import { matchScore, byName, collator } from '../util.js';
 import { placeFacets, PLACE_SORTS, placeComparator, CAT_OPTIONS, catSection, regionSections, opinionSection, catRank, eventFacets, EVENT_SORTS, eventComparator, evVisited, evCat } from '../facets.js';
 import { dayLabel, fmtDateShort, fmtHM, fmtRange, startOfDay, dateKey, atMinutes } from '../time.js';
-import { placeSearchFields } from '../places.js';
+import { placeSearchFields, allPlaceVisitStats } from '../places.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const noResults = (q) => html`<div class="note center">Nada encontrado${q ? html` para “<b>${q}</b>”` : ' com este filtro'}.</div>`;
@@ -49,7 +49,8 @@ export const createPlacesView = (opts = {}) => createListView(Object.assign({
     c.shown = list.length;
     if (!list.length) return noResults(c.q);
     const up = upcomingByPlace();
-    const rows = (ps) => ps.map((p) => placeRow(p, up.get(p.id)));
+    const vs = allPlaceVisitStats(state); // vezes, horas e última ida de cada local (como na aba Visitas)
+    const rows = (ps) => ps.map((p) => placeRow(p, up.get(p.id), vs.get(p.id)));
     if (c.sort === 'cat' && !c.q) {
       const groups = new Map();
       for (const p of list) { const k = p.category || null; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
@@ -193,8 +194,9 @@ export const createFavoritesView = () => createListView({
         return html`<div class="empty"><div class="empty-ic ${fv.cls}">${ic(fv.icon, 'i xl')}</div><div class="empty-title">${fv.emptyTitle}</div><div class="empty-text">${fv.emptyText}</div></div>`;
       }
       const upd = upcomingByPlace(now);
+      const vsd = allPlaceVisitStats(state, now);
       return html`
-        ${dp.length ? section(fv.places, dp.map((p) => placeRow(p, upd.get(p.id))), dp.length) : ''}
+        ${dp.length ? section(fv.places, dp.map((p) => placeRow(p, upd.get(p.id), vsd.get(p.id))), dp.length) : ''}
         ${de.length ? section(fv.events, de.map((e) => eventRow(e, now)), de.length) : ''}`;
     }
     const places = filter === 'all' || filter === 'place'
@@ -208,8 +210,9 @@ export const createFavoritesView = () => createListView({
       return html`<div class="empty"><div class="empty-ic star">${ic('star', 'i xl')}</div><div class="empty-title">Nenhum favorito ainda</div><div class="empty-text">Favorito é o que vai além de “gostei”: toque na estrela ☆ ao lado de um local ou evento. ${liked ? html`Os ${liked} que estavam aqui antes viraram 👍 Gostei — estão no filtro <b>👍 Gostei</b>.` : ''}</div>${liked ? html`<button type="button" class="btn tinted sm" data-chip="liked">${ic('thumbUp', 'i xs')} Ver os que gostei</button>` : ''}</div>`;
     }
     const up = upcomingByPlace(now);
+    const vs = allPlaceVisitStats(state, now);
     return html`
-      ${places.length ? section('Locais', places.map((p) => placeRow(p, up.get(p.id))), places.length) : ''}
+      ${places.length ? section('Locais', places.map((p) => placeRow(p, up.get(p.id), vs.get(p.id))), places.length) : ''}
       ${events.length ? section('Eventos', events.map((e) => eventRow(e, now)), events.length) : ''}`;
   },
 });

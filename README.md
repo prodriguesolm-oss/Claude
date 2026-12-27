@@ -119,6 +119,11 @@ borda mostra que tem mais).
   também oferece adiantá-lo, e **Terminei agora** (na ficha de algo em andamento) encerra o item e mostra o mesmo botão.
 
 ### Locais
+- **Na lista** (Explorar e Favoritos), cada local que você já foi mostra, sem precisar abrir: **quantas vezes foi**,
+  **horas no total** e **quando foi a última** — ex.: "✓ 4 visitas · 12h · última há 2 dias". São os mesmos números
+  da aba Visitas da ficha (visitas e eventos feitos no local, mais a marcação "visitado" — que conta 1 hora quando
+  não há horário na agenda; aí as horas aparecem com "~", de estimadas). "Última" conta dias do calendário
+  (algo de anteontem à noite é "há 2 dias", mesmo de madrugada). Locais só agendados ainda não mostram números.
 - **Cadastro**: foto principal e nome no topo; **Onde** (Região e Sub-região); **Observações** (endereço, dicas… —
   entra na busca); **Categoria** em botões coloridos (tocar de novo tira); Favorito e Date. O antigo campo
   "Endereço" virou as Observações de cada local, sem perder nada.
@@ -166,7 +171,7 @@ borda mostra que tem mais).
 - O botão **⇅** no canto de cima ordena a lista. A escolha vale enquanto o app está aberto (trocar de aba mantém);
   ao abrir o app de novo, cada lista volta à ordem padrão:
   - Locais: **padrão = Não visitados, depois Visitados**; ou nome (A–Z), adicionados recentemente / há mais tempo,
-    visitados recentemente, próximos na agenda, por categoria (escolher uma delas tira a separação);
+    visitados recentemente, **mais visitados** (vezes, depois horas), próximos na agenda, por categoria (escolher uma delas tira a separação);
   - Eventos: **padrão = Não visitados, depois Visitados**; ou por data (próximos, sem data, passados — a separação
     antiga), nome, adicionados recentemente / há mais tempo, feitos recentemente, por categoria;
   - Histórico: mais recentes, mais antigos, nome (A–Z), por categoria;
@@ -261,6 +266,7 @@ node tests/v20.cjs               # filtros em menus, com região e sub-região
 node tests/v21.cjs               # To do: subtarefas soltas e em etapas
 node tests/v22.cjs               # 👍 Gostei / 👎 Não gostei; encurtar o vizinho ao corrigir o passado
 node tests/v23.cjs               # filtro Avaliação, faixa de dias e rolagem contínua, "Ir para…", áudios
+node tests/v24.cjs               # idas ao local na lista (vezes, horas, última) e "Mais visitados"
 ```
 
 Estrutura:

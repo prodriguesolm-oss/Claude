@@ -17,7 +17,7 @@ import { openPlaceForm, openEventForm, openVisitForm } from './forms.js';
 import { openOccurrenceSheet } from './sheets.js';
 import { occRow } from './rows.js';
 import { expand, colorOf } from './schedule.js';
-import { regionById, placeArea, placeVisits } from './places.js';
+import { regionById, placeArea, placeVisits, agoLabel } from './places.js';
 import { processPhoto } from './photo.js';
 import { recordAudio, audioHTML, prepareAudios } from './audio.js';
 import { haptic, hueOf, initials, catLabel } from './util.js';
@@ -42,14 +42,7 @@ function dayShort(t, now) {
 }
 
 /** "há 12 dias", "hoje", "ontem" */
-function ago(days) {
-  if (days == null) return '';
-  if (days === 0) return 'hoje';
-  if (days === 1) return 'ontem';
-  if (days < 60) return `há ${days} dias`;
-  const m = Math.round(days / 30);
-  return m < 24 ? `há ${m} meses` : `há ${Math.round(days / 365)} anos`;
-}
+const ago = agoLabel; // "hoje", "ontem", "há 5 dias"… (o mesmo das listas de locais)
 
 /** "em 3 dias", "amanhã", "hoje" */
 function ahead(t, now) {

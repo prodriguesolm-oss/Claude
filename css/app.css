@@ -1176,3 +1176,11 @@ b { font-weight: 600; }
 .tl-more { display: flex; align-items: center; gap: 6px; margin: 10px auto 4px; padding: 7px 14px; border-radius: 16px; background: var(--card); color: var(--accent); font-size: 13.5px; font-weight: 600; }
 .tl-more.down { margin: 4px auto 18px; }
 .tl-more.down .i { transform: rotate(180deg); }
+
+/* ---------- v24: idas ao local na lista (vezes · horas · última) ---------- */
+.row-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; font-size: 12.5px; color: var(--text2); font-variant-numeric: tabular-nums; }
+.row-stats > span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.row-stats b { color: var(--text); font-weight: 650; }
+.row-stats .rs-n { color: var(--green); }
+.row-stats .rs-n b { color: var(--green); }
+.row-stats .i { opacity: .9; }

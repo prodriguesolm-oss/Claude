@@ -1,7 +1,7 @@
 // Testes da lógica de locais (regiões, histórico de visitas) e do To do / Notas. Rodar: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { regionsOf, subsOf, defaultRegionFor, placeArea, placeSearchFields, placeVisits } from '../js/places.js';
+import { regionsOf, subsOf, defaultRegionFor, placeArea, placeSearchFields, placeVisits, allPlaceVisitStats } from '../js/places.js';
 import { catsOf, nextOrder, daysToDue, dueInfo, sortPending, sortDone, sortNotes, noteTitle, noteExcerpt } from '../js/tasks.js';
 import { atMinutes, HOUR } from '../js/time.js';
 
@@ -66,6 +66,18 @@ test('histórico de visitas: "visitado" em outro dia conta 1h; eventos no local 
   assert.equal(r.stats.first, T('2026-03-10', '12:00'));
   assert.equal(r.stats.daysSince, 20);
   assert.equal(r.stats.longestMs / HOUR, 4);
+});
+
+test('"última ida" conta dias do calendário (anteontem 20h = há 2 dias, mesmo à 1h da manhã)', () => {
+  const s = base();
+  s.visits.push({ id: 'v1', placeId: 'p1', start: T('2026-12-10', '20:00'), end: T('2026-12-10', '23:00'), status: 'done' });
+  assert.equal(placeVisits(s, 'p1', T('2026-12-12', '01:00')).stats.daysSince, 2);
+  assert.equal(placeVisits(s, 'p1', T('2026-12-10', '23:30')).stats.daysSince, 0);
+  const all = allPlaceVisitStats(s, T('2026-12-12', '01:00'));
+  assert.equal(all.get('p1').count, 1);
+  assert.equal(all.get('p1').daysSince, 2);
+  assert.equal(all.get('p1').estimated, false);
+  assert.equal(all.has('p2'), false);
 });
 
 test('histórico de visitas: visitado sem data (importado) conta 1h "antes do Agentonator"', () => {

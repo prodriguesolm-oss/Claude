@@ -2,7 +2,7 @@
 import { state } from './store.js';
 import { actionSheet } from './ui.js';
 import { byName, collator } from './util.js';
-import { regionsOf, subsOf } from './places.js';
+import { regionsOf, subsOf, allPlaceVisitStats } from './places.js';
 
 export const CAT_OPTIONS = [
   ['cultura', 'Cultura'],
@@ -66,6 +66,7 @@ export const PLACE_SORTS = [
   ['recent', 'Adicionados recentemente', 'Recentes'],
   ['old', 'Adicionados há mais tempo', 'Antigos'],
   ['visited', 'Visitados recentemente', 'Visitados'],
+  ['most', 'Mais visitados (vezes, depois horas)', 'Mais idas'],
   ['next', 'Próximos na agenda', 'Agenda'],
   ['cat', 'Por categoria', 'Categoria'],
 ];
@@ -91,6 +92,12 @@ export function placeComparator(sort) {
     case 'next': {
       const nx = nextByPlace();
       return (a, b) => (nx.get(a.id) ?? Infinity) - (nx.get(b.id) ?? Infinity) || byName(a, b);
+    }
+    case 'most': {
+      const vs = allPlaceVisitStats(state);
+      const n = (p) => vs.get(p.id)?.count || 0;
+      const h = (p) => vs.get(p.id)?.totalMs || 0;
+      return (a, b) => n(b) - n(a) || h(b) - h(a) || byName(a, b);
     }
     case 'cat': return (a, b) => catRank(a.category) - catRank(b.category) || byName(a, b);
     case 'name': return byName;

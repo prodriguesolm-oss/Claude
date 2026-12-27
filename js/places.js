@@ -1,6 +1,6 @@
 // Lógica pura dos locais: regiões e sub-regiões, texto de busca e histórico de visitas.
 import { visitOcc, eventOcc, optGroups } from './schedule.js';
-import { HOUR, dateKey } from './time.js';
+import { HOUR, dateKey, startOfDay } from './time.js';
 import { collator } from './util.js';
 
 const byNm = (a, b) => collator.compare(a.name || '', b.name || '');
@@ -47,15 +47,53 @@ export function placeVisits(state, placeId, now = Date.now()) {
   const place = state.places.find((p) => p.id === placeId);
   if (!place) return { list: [], stats: emptyStats() };
   const places = new Map(state.places.map((p) => [p.id, p]));
+  const list = collectVisits(place, state.visits, state.events, places, optGroups(state), now);
+  return { list, stats: visitStats(list, now) };
+}
+
+/**
+ * Os mesmos números da aba Visitas, de todos os locais de uma vez (para as listas):
+ * Map id do local -> { count, totalMs, last, daysSince, …, estimated } — só os que têm alguma ida.
+ * estimated: entra alguma ida sem horário na agenda (contada como 1 hora).
+ */
+export function allPlaceVisitStats(state, now = Date.now()) {
+  const places = new Map(state.places.map((p) => [p.id, p]));
   const groups = optGroups(state);
+  const by = (arr) => {
+    const m = new Map();
+    for (const x of arr) { if (!x.placeId) continue; if (!m.has(x.placeId)) m.set(x.placeId, []); m.get(x.placeId).push(x); }
+    return m;
+  };
+  const vBy = by(state.visits);
+  const eBy = by(state.events);
+  const out = new Map();
+  for (const p of state.places) {
+    const list = collectVisits(p, vBy.get(p.id) || [], eBy.get(p.id) || [], places, groups, now);
+    if (list.length) out.set(p.id, { ...visitStats(list, now), estimated: list.some((x) => x.assumed) });
+  }
+  return out;
+}
+
+/** "hoje", "ontem", "há 5 dias", "há 3 meses" */
+export function agoLabel(days) {
+  if (days == null) return '';
+  if (days === 0) return 'hoje';
+  if (days === 1) return 'ontem';
+  if (days < 60) return `há ${days} dias`;
+  const m = Math.round(days / 30);
+  return m < 24 ? `há ${m} meses` : `há ${Math.round(days / 365)} anos`;
+}
+
+function collectVisits(place, visits, events, places, groups, now) {
+  const placeId = place.id;
   const timed = [];
   const marks = [];
-  for (const v of state.visits) {
+  for (const v of visits) {
     if (v.placeId !== placeId || v.start == null) continue;
     const o = visitOcc(v, places, now, groups);
     if (o.status === 'done') timed.push({ kind: 'visit', key: o.key, title: 'Visita', start: o.start, end: o.end, ms: o.end - o.start });
   }
-  for (const e of state.events) {
+  for (const e of events) {
     if (e.placeId !== placeId) continue;
     if (e.start != null) {
       const o = eventOcc(e, places, now, groups);
@@ -77,7 +115,7 @@ export function placeVisits(state, placeId, now = Date.now()) {
     list.push(m);
   }
   list.sort((a, b) => (b.start ?? -Infinity) - (a.start ?? -Infinity));
-  return { list, stats: visitStats(list, now) };
+  return list;
 }
 
 function emptyStats() { return { count: 0, totalMs: 0, avgMs: 0, first: null, last: null, daysSince: null, longestMs: 0 }; }
@@ -93,7 +131,8 @@ function visitStats(list, now) {
     avgMs: totalMs / list.length,
     first: dated.length ? Math.min(...dated) : null,
     last,
-    daysSince: last == null ? null : Math.max(0, Math.floor((now - last) / (24 * HOUR))),
+    // em dias do calendário: algo de anteontem às 20h é "há 2 dias" mesmo à 1h da manhã
+    daysSince: last == null ? null : Math.max(0, Math.round((startOfDay(now) - startOfDay(last)) / (24 * HOUR))),
     longestMs: Math.max(...list.map((x) => x.ms)),
   };
 }
