@@ -276,11 +276,17 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   await page.click('.ag-todos [data-mode=day]'); await page.waitForTimeout(300);
   assert(await view('agenda').locator('.tl').isVisible(), 'volta para o Dia');
 
-  // ---------- Favoritos / Histórico ----------
+  // ---------- Favoritos (filtro do Explorar) / Histórico ----------
+  // a aba Favoritos saiu na versão 25: os favoritos ficam no filtro Avaliação → ★ Favorito do Explorar
   console.log('Favoritos e Histórico');
-  await tab('favorites'); await page.waitForTimeout(300);
-  assert(await view('favorites').locator('.row').count() >= 1, 'favoritos mostra o Parque Lage');
+  await tab('places');
+  const pl = page.locator('[data-pane=places]');
+  await pl.locator('[data-fdrop=mark]').click(); await page.waitForTimeout(250);
+  await pl.locator('.fmenu [data-chip=fav]').click(); await page.waitForTimeout(250);
+  await pl.locator('[data-fclose]').click(); await page.waitForTimeout(200);
+  assert(JSON.stringify(await pl.locator('.row .row-title').allInnerTexts()) === JSON.stringify(['Parque Lage']), 'Explorar → Avaliação → ★ Favorito mostra o Parque Lage');
   await shot('15-favorites');
+  await pl.locator('[data-act=clear-facets]').click(); await page.waitForTimeout(250);
   await tab('history'); await page.waitForTimeout(300);
   assert(await view('history').locator('.hrow').count() === 1, 'histórico tem o Jardim Botânico (visitado manualmente)');
   await shot('16-history');
@@ -313,7 +319,7 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   await ctx.setOffline(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(800);
-  const offlineOk = await page.evaluate(async () => { const { state } = await import('./js/store.js'); return document.querySelectorAll('.tab').length === 8 && state.places.length === 5; });
+  const offlineOk = await page.evaluate(async () => { const { state } = await import('./js/store.js'); return document.querySelectorAll('.tab').length === 7 && state.places.length === 5; });  /* 7 abas desde a v25 (sem Favoritos) */
   assert(offlineOk, 'app abre sem internet, com todos os dados');
   await ctx.setOffline(false);
 

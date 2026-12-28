@@ -1,4 +1,4 @@
-// Versão 24 (iPhone emulado): na lista de Locais (Explorar e Favoritos), cada local mostra as idas —
+// Versão 24 (iPhone emulado): na lista de Locais (Explorar), cada local mostra as idas —
 // vezes, horas no total e a última — com os mesmos números da aba Visitas da ficha; ordenar por "Mais visitados".
 // Uso: python3 -m http.server 8765  (na raiz do projeto)  e depois:  node tests/v24.cjs
 const { chromium, devices } = require('playwright');
@@ -75,10 +75,11 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   }); await wait(500);
   assert(await statsOf('Museu do Amanhã') === '1 visita 2h última ontem', 'uma visita de ontem entra na hora: 1 visita · 2h · ontem');
 
-  // Favoritos usa a mesma linha
-  await page.click('.tab[data-tab=favorites]'); await wait(500);
-  const fav = (await page.locator('[data-view=favorites] .row', { hasText: 'Bar Astor' }).locator('.row-stats').innerText()).replace(/\s+/g, ' ');
-  assert(fav.startsWith('4 visitas'), 'em Favoritos a linha do local também mostra as idas');
+  // filtrando os favoritos (Avaliação → ★ Favorito), a linha continua com as idas
+  await pane.locator('[data-fdrop=mark]').click(); await wait(250);
+  await pane.locator('.fmenu [data-chip=fav]').click(); await wait(250);
+  await pane.locator('[data-fclose]').click(); await wait(200);
+  assert(J(await pane.locator('.row .row-title').allInnerTexts()) === J(['Bar Astor']) && (await statsOf('Bar Astor')).startsWith('4 visitas'), 'filtrando ★ Favorito, a linha do local também mostra as idas');
 
   console.log('\nCapturas em:', SHOTS);
   console.log('ERROS DE CONSOLE:', errors.length ? errors.join('\n') : 'nenhum');

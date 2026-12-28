@@ -50,7 +50,7 @@ async function scenario(browser, title, prefix, fn) {
   });
   await wait(500);
   const tabs = await page.$$eval('.tab', (b) => b.map((x) => x.dataset.tab));
-  assert(tabs.join(',') === 'agenda,explore,commitments,favorites,history,summary,tasks,notes', 'barra de abas sem Afazeres, com To do e Notas no fim: ' + tabs.join(', '));
+  assert(tabs.join(',') === 'agenda,explore,commitments,history,summary,tasks,notes', 'barra de abas sem Afazeres (nem Favoritos, desde a v25), com To do e Notas no fim: ' + tabs.join(', '));
   assert(await page.locator('.ag-head [data-mode]').allTextContents().then((x) => x.join('|')) === 'Dia|Afazeres', 'alternador da Agenda: Dia | Afazeres');
   await shot('1-dia');
   await page.click('.ag-head [data-mode=todos]'); await wait(500);
@@ -266,7 +266,7 @@ async function scenario(browser, title, prefix, fn) {
   await wait(400);
   await page.evaluate(async () => { const s = await import('./js/store.js'); await s.updateSettings({ installHintDismissed: true, backupSnoozeUntil: Date.now() + 7 * 864e5 }); });
   const tabs = await page.$$eval('.tab', (b) => b.map((x) => x.textContent.trim()));
-  assert(tabs.join(',') === 'Agenda,Explorar,Compromissos,Favoritos,Histórico,Resumo,To do,Notas', 'abas: ' + tabs.join(', '));
+  assert(tabs.join(',') === 'Agenda,Explorar,Compromissos,Histórico,Resumo,To do,Notas', 'abas: ' + tabs.join(', '));
   // ---------- To do ----------
   await page.click('.tab[data-tab=tasks]'); await wait(400);
   await shot('1-todo-empty');

@@ -1,4 +1,5 @@
-// Abas de lista: Locais, Eventos, Compromissos, Favoritos e Histórico.
+// Abas de lista: Locais, Eventos, Compromissos e Histórico (a aba Favoritos saiu na versão 25: o filtro
+// Avaliação do Explorar faz o mesmo — ★ Favorito, 👍 Gostei, 👎 Não gostei, ♥ Date).
 import { state, deleteHistory, setOccStatus, setPlaceVisited, setPlaceVisitedDate } from '../store.js';
 import { html, ic, actionSheet, toast, confirmDialog, openSheet, esc } from '../ui.js';
 import { emptyState, placeThumb, catBadge } from '../widgets.js';
@@ -56,7 +57,7 @@ export const createPlacesView = (opts = {}) => createListView(Object.assign({
       for (const p of list) { const k = p.category || null; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
       return html`${[...groups.entries()].map(([k, ps]) => section(CAT_TITLE[k] || 'Sem classificação', rows(ps), ps.length))}`;
     }
-    if (c.sort === 'default' && !c.q) { // padrão: não visitados primeiro, depois visitados (como em Favoritos)
+    if (c.sort === 'default' && !c.q) { // padrão: não visitados primeiro, depois visitados
       const todo = list.filter((p) => !p.visited);
       const done = list.filter((p) => p.visited);
       return html`${todo.length ? section('Não visitados', rows(todo), todo.length) : ''}${done.length ? section('Visitados', rows(done), done.length) : ''}`;
@@ -155,65 +156,6 @@ export const createCommitmentsView = () => createListView({
       ['Únicos — passados', list.filter((c) => c.kind === 'once' && !(c.end > now)).sort((a, b) => (b.start || 0) - (a.start || 0))],
     ];
     return html`${groups.filter(([, l]) => l.length).map(([title, l]) => section(title, l.map((c) => commitmentRow(c, now)), l.length))}`;
-  },
-});
-
-// ---------- Favoritos ----------
-
-// Favoritos (v22): ★ favoritos (algo além de "gostei") e, nos filtros, 👍 Gostei, 👎 Não gostei e ♥ Date.
-const isLiked = (x) => !!(x.liked || x.favorite);
-const FLAG_VIEWS = {
-  liked: { pass: isLiked, icon: 'thumbUp', cls: 'like', places: 'Locais de que gostei', events: 'Eventos de que gostei', emptyTitle: 'Nada com 👍 ainda', emptyText: 'Toque no 👍 ao lado de um local ou evento para marcar que gostou (os favoritos de antes da versão 22 estão aqui).' },
-  disliked: { pass: (x) => !!x.disliked, icon: 'thumbDown', cls: 'dislike', places: 'Locais de que não gostei', events: 'Eventos de que não gostei', emptyTitle: 'Nada com 👎', emptyText: 'Toque duas vezes no 👍 ao lado de um local ou evento (vira 👎) para marcar que não gostou.' },
-  date: { pass: (x) => !!x.isDate, icon: 'heart', cls: 'heart', places: 'Locais para date', events: 'Eventos para date', emptyTitle: 'Nenhum Date ainda', emptyText: 'Toque no ♥ ao lado de um local ou evento para guardar aqui ideias de date.' },
-};
-const countBoth = (f) => state.places.filter(f).length + state.events.filter(f).length;
-
-export const createFavoritesView = () => createListView({
-  id: 'favorites',
-  title: 'Favoritos',
-  placeholder: 'Buscar nos favoritos',
-  initialFilter: 'all',
-  subtitle: () => `${plural(countBoth((x) => x.favorite), 'favorito', 'favoritos')} · ${countBoth(isLiked)} 👍 · ${plural(countBoth((x) => x.isDate), 'date', 'dates')}`,
-  filters: () => [
-    ['all', '★ Todos'],
-    ['place', 'Locais', state.places.filter((p) => p.favorite).length],
-    ['event', 'Eventos', state.events.filter((e) => e.favorite).length],
-    ['liked', '👍 Gostei', countBoth(isLiked)],
-    ['disliked', '👎 Não gostei', countBoth((x) => !!x.disliked)],
-    ['date', '♥ Date', countBoth((x) => !!x.isDate)],
-  ],
-  renderList: ({ q, filter }) => {
-    const now = Date.now();
-    const fv = FLAG_VIEWS[filter];
-    if (fv) {
-      const dp = filterAndRank(state.places.filter(fv.pass), q, (p) => placeSearchFields(state, p), byName);
-      const de = filterAndRank(state.events.filter(fv.pass), q, (e) => [e.name, placeName(e.placeId)], (a, b) => (a.start ?? Infinity) - (b.start ?? Infinity));
-      if (!dp.length && !de.length) {
-        if (countBoth(fv.pass)) return noResults(q);
-        return html`<div class="empty"><div class="empty-ic ${fv.cls}">${ic(fv.icon, 'i xl')}</div><div class="empty-title">${fv.emptyTitle}</div><div class="empty-text">${fv.emptyText}</div></div>`;
-      }
-      const upd = upcomingByPlace(now);
-      const vsd = allPlaceVisitStats(state, now);
-      return html`
-        ${dp.length ? section(fv.places, dp.map((p) => placeRow(p, upd.get(p.id), vsd.get(p.id))), dp.length) : ''}
-        ${de.length ? section(fv.events, de.map((e) => eventRow(e, now)), de.length) : ''}`;
-    }
-    const places = filter === 'all' || filter === 'place'
-      ? filterAndRank(state.places.filter((p) => p.favorite), q, (p) => placeSearchFields(state, p), byName) : [];
-    const events = filter === 'all' || filter === 'event'
-      ? filterAndRank(state.events.filter((e) => e.favorite), q, (e) => [e.name, placeName(e.placeId)], (a, b) => (a.start ?? Infinity) - (b.start ?? Infinity)) : [];
-    if (!places.length && !events.length) {
-      const any = state.places.some((p) => p.favorite) || state.events.some((e) => e.favorite);
-      if (any) return noResults(q);
-      const liked = countBoth(isLiked);
-      return html`<div class="empty"><div class="empty-ic star">${ic('star', 'i xl')}</div><div class="empty-title">Nenhum favorito ainda</div><div class="empty-text">Favorito é o que vai além de “gostei”: toque na estrela ☆ ao lado de um local ou evento. ${liked ? html`Os ${liked} que estavam aqui antes viraram 👍 Gostei — estão no filtro <b>👍 Gostei</b>.` : ''}</div>${liked ? html`<button type="button" class="btn tinted sm" data-chip="liked">${ic('thumbUp', 'i xs')} Ver os que gostei</button>` : ''}</div>`;
-    }
-    const up = upcomingByPlace(now);
-    const vs = allPlaceVisitStats(state, now);
-    return html`
-      ${places.length ? section('Locais', places.map((p) => placeRow(p, up.get(p.id), vs.get(p.id))), places.length) : ''}
-      ${events.length ? section('Eventos', events.map((e) => eventRow(e, now)), events.length) : ''}`;
   },
 });
 

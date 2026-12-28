@@ -37,15 +37,14 @@ ou arrastar a pasta do projeto para o [Netlify Drop](https://app.netlify.com/dro
 
 ## O que o app faz
 
-As abas ficam na barra de baixo. Se não couberem todas na tela, a barra desliza para os lados (um esmaecido na
-borda mostra que tem mais).
+As abas ficam na barra de baixo (7 desde a versão 25, que cabem inteiras na tela do iPhone). Se um dia não couberem
+todas, a barra desliza para os lados (um esmaecido na borda mostra que tem mais).
 
 | Aba | Para quê |
 |---|---|
 | **Agenda** | A principal. Junta horários avulsos, eventos, visitas a locais e compromissos numa linha do tempo **contínua**: rolando para cima ou para baixo você passa de um dia para o outro. O alternador **Dia \| Afazeres** troca a linha do tempo pela lista de **Afazeres**: tudo o que está na agenda, dia a dia, aberta em **Hoje** (para baixo, o que vem; para cima, o que já passou). Em Afazeres entra tudo — visitas, eventos, compromissos e horários avulsos —, menos o que tiver **Não incluir em Afazeres** ligado no cadastro (ex.: dormir, trabalho). |
-| **Explorar** | **Locais** e **Eventos** na mesma aba, com o alternador "Locais 77 · Eventos 12" no topo (abre em Locais). Em cada lado: busca (nome, região, sub-região e observações), vários filtros ao mesmo tempo, ordenação e ★ favorito, ♥ Date e ✓ visitado/feito em coluna à direita de cada linha. Por padrão a lista vem separada em **Não visitados** e **Visitados**. Tocar num local abre a ficha dele (veja [Locais](#locais)). |
+| **Explorar** | **Locais** e **Eventos** na mesma aba, com o alternador "Locais 77 · Eventos 12" no topo (abre em Locais). Em cada lado: busca (nome, região, sub-região e observações), vários filtros ao mesmo tempo, ordenação e ★ favorito, 👍 avaliação, ♥ Date e ✓ visitado/feito em coluna à direita de cada linha. Por padrão a lista vem separada em **Não visitados** e **Visitados**. Tocar num local abre a ficha dele (veja [Locais](#locais)). **Favoritos**: a aba própria saiu na versão 25 — use o filtro **Avaliação → ★ Favorito** (ou 👍 Gostei, 👎 Não gostei, ♥ Date), em Locais e em Eventos. Marcar ★ marca 👍 junto; 👎 tira ★ e 👍. O botão 👍 de cada linha cicla: sem avaliação → 👍 → 👎. Na atualização para a versão 22, os favoritos de até então viraram 👍 Gostei. |
 | **Compromissos** | Lista da sua rotina, agrupada por frequência: **diário**, **semanal**, **mensal** ou **único**. |
-| **Favoritos** | ★ Favoritos (algo além de “gostei”), com filtro por tipo, e os filtros **👍 Gostei**, **👎 Não gostei** e **♥ Date**. Marcar ★ marca 👍 junto; 👎 tira ★ e 👍. Nas listas, o botão 👍 ao lado de cada local/evento cicla: sem avaliação → 👍 → 👎. Na ficha do local e nos cadastros há botões separados. Na atualização para a versão 22, os favoritos de até então viraram 👍 Gostei. |
 | **Histórico** | Locais visitados e eventos feitos, com a foto do local; o botão **ⓘ** de cada linha mostra quando e como foi marcado (por você, automático ou importado). Um mesmo local aparece uma vez só por dia. Filtros (tipo, ★, ♥, categoria) e ordenação. Compromissos e horários avulsos não entram. |
 | **Resumo** | Painel de horas: quanto tempo foi para cada tipo de programa (aventura, cultura, bares e restaurantes, outros) e para os compromissos com **Incluir no resumo** (ex.: trabalho, dormir), nos últimos 7 dias, 30 dias ou num período escolhido — em **total**, **por dia** ou **por dia útil**. Tocar num número abre a lista do que foi contado (com foto e horário) e um gráfico por dia. |
 | **To do** | Tarefas em **categorias que você cria** (Livros, Cursos, Filmes…). Cada categoria é uma seção que abre e fecha tocando no nome, com um **+** para adicionar. Tarefa: título, **prazo** (opcional, com aviso de "vence hoje" / "atrasada"), observações (opcional), ★ favorita e ✓ feita. As feitas ficam guardadas em **Feitas** dentro de cada categoria (o histórico). Filtros (pendentes, feitas, favoritas, com prazo, atrasadas), busca e ordem; **⚙** muda a ordem das categorias, renomeia e exclui. **Subtarefas**: cada tarefa pode ter partes menores — **soltas** (padrão, em qualquer ordem) ou **em etapas** (cada uma só pode ser marcada depois da anterior; ↑ ↓ no cadastro mudam a ordem). Feita a última, a tarefa fica feita. |
@@ -119,7 +118,7 @@ borda mostra que tem mais).
   também oferece adiantá-lo, e **Terminei agora** (na ficha de algo em andamento) encerra o item e mostra o mesmo botão.
 
 ### Locais
-- **Na lista** (Explorar e Favoritos), cada local que você já foi mostra, sem precisar abrir: **quantas vezes foi**,
+- **Na lista** do Explorar, cada local que você já foi mostra, sem precisar abrir: **quantas vezes foi**,
   **horas no total** e **quando foi a última** — ex.: "✓ 4 visitas · 12h · última há 2 dias". São os mesmos números
   da aba Visitas da ficha (visitas e eventos feitos no local, mais a marcação "visitado" — que conta 1 hora quando
   não há horário na agenda; aí as horas aparecem com "~", de estimadas). "Última" conta dias do calendário
@@ -267,6 +266,7 @@ node tests/v21.cjs               # To do: subtarefas soltas e em etapas
 node tests/v22.cjs               # 👍 Gostei / 👎 Não gostei; encurtar o vizinho ao corrigir o passado
 node tests/v23.cjs               # filtro Avaliação, faixa de dias e rolagem contínua, "Ir para…", áudios
 node tests/v24.cjs               # idas ao local na lista (vezes, horas, última) e "Mais visitados"
+node tests/v25.cjs               # sem a aba Favoritos: os favoritos pelo filtro Avaliação do Explorar
 ```
 
 Estrutura:

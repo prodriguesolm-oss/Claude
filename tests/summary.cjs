@@ -65,7 +65,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   // ---------- 1) barra de abas ----------
   console.log('Barra de abas');
   const tabs = await page.locator('.tab span').allInnerTexts();
-  assert(J(tabs) === J(['Agenda', 'Explorar', 'Compromissos', 'Favoritos', 'Histórico', 'Resumo', 'To do', 'Notas']), `8 abas: Resumo, To do e Notas no fim (${tabs.join(' | ')})`);
+  assert(J(tabs) === J(['Agenda', 'Explorar', 'Compromissos', 'Histórico', 'Resumo', 'To do', 'Notas']), `7 abas (sem Favoritos): Resumo, To do e Notas no fim (${tabs.join(' | ')})`);
   const barH = await page.locator('.tabbar').evaluate((el) => Math.round(el.getBoundingClientRect().height));
   assert(barH <= 52, `barra mais baixa (${barH}px aqui; no iPhone a margem de baixo também diminuiu 12px)`);
   // num celular mais estreito as abas não cabem: a barra desliza e mostra que tem mais

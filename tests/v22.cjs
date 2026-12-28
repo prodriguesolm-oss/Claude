@@ -51,14 +51,20 @@ const J = (x) => JSON.stringify(x);
   await page.reload({ waitUntil: 'networkidle' }); await wait(500);
   assert(J(await flags('Museu do Amanhã')) === J({ fav: true, liked: true, disliked: false }), 'favorito novo continua favorito depois de reabrir (a conversão é uma vez só)');
 
-  // ---------- 2) Favoritos ----------
-  console.log('Favoritos');
-  await page.click('.tab[data-tab=favorites]'); await wait(400);
-  const fav = page.locator('[data-view=favorites]');
-  assert(J((await fav.locator('[data-chip]').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim())) === J(['★ Todos', 'Locais 1', 'Eventos 0', '👍 Gostei 3', '👎 Não gostei 0', '♥ Date 1']), 'filtros: ★ Todos, Locais, Eventos, 👍 Gostei, 👎 Não gostei, ♥ Date');
-  await fav.locator('[data-chip=liked]').first().click(); await wait(300);
-  assert(J((await fav.locator('.row .row-title').allInnerTexts()).sort()) === J(['Museu do Amanhã', 'Quebra-Nozes', 'Theatro Municipal']), '👍 Gostei mostra locais e eventos (favorito conta como gostei)');
-  await shot('1-favoritos-gostei');
+  // ---------- 2) Gostei (filtro Avaliação do Explorar; a aba Favoritos saiu na v25) ----------
+  console.log('Gostei no Explorar');
+  await page.click('.tab[data-tab=explore]'); await wait(400);
+  for (const [side, want] of [['places', ['Museu do Amanhã', 'Theatro Municipal']], ['events', ['Quebra-Nozes']]]) {
+    await page.click(`[data-act=side][data-side=${side}]:visible`); await wait(300);
+    const pn = page.locator(`[data-pane=${side}]`);
+    await pn.locator('[data-fdrop=mark]').click(); await wait(250);
+    await pn.locator('.fmenu [data-chip=like]').click(); await wait(250);
+    await pn.locator('[data-fclose]').click(); await wait(200);
+    assert(J((await pn.locator('.row .row-title').allInnerTexts()).sort()) === J(want), `👍 Gostei em ${side === 'places' ? 'Locais' : 'Eventos'} (favorito conta como gostei): ${want.join(', ')}`);
+    if (side === 'places') await shot('1-gostei');
+    await pn.locator('[data-act=clear-facets]').click(); await wait(250);
+  }
+  await page.click('[data-act=side][data-side=places]:visible'); await wait(300);
 
   // ---------- 3) botão 👍 das listas ----------
   console.log('Listas');

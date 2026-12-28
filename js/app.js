@@ -3,7 +3,7 @@ import { init, subscribe, runSweep } from './store.js';
 import { scheduleSync } from './push.js';
 import { html, ic, setHTML, overlayCount, alertDialog } from './ui.js';
 import { createAgendaView } from './views/agenda.js';
-import { createCommitmentsView, createFavoritesView, createHistoryView } from './views/lists.js';
+import { createCommitmentsView, createHistoryView } from './views/lists.js';
 import { createExploreView } from './views/explore.js';
 import { createSummaryView } from './views/summary.js';
 import { createTasksView } from './views/tasks.js';
@@ -13,7 +13,6 @@ const TABS = [
   { id: 'agenda', label: 'Agenda', icon: 'calendar', make: createAgendaView },
   { id: 'explore', label: 'Explorar', icon: 'compass', make: createExploreView }, // Locais | Eventos
   { id: 'commitments', label: 'Compromissos', icon: 'repeat', make: createCommitmentsView },
-  { id: 'favorites', label: 'Favoritos', icon: 'star', make: createFavoritesView },
   { id: 'history', label: 'Histórico', icon: 'history', make: createHistoryView },
   { id: 'summary', label: 'Resumo', icon: 'chart', make: createSummaryView },
   { id: 'tasks', label: 'To do', icon: 'checklist', make: createTasksView },

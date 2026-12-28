@@ -166,11 +166,13 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   await page.click('.tab[data-tab=explore]'); await wait(400);
   await page.locator('[data-pane=places] .row', { hasText: 'Bar sem foto' }).locator('.row-main').click();
   await opened('Explorar → Locais');
-  // c) Favoritos → ♥ Date → linha
-  await page.click('.tab[data-tab=favorites]'); await wait(400);
-  await page.locator('[data-view=favorites] [data-chip=date]').click(); await wait(300);
-  await page.locator('[data-view=favorites] .row', { hasText: 'Ilha de Paquetá' }).locator('.row-main').click();
-  await opened('Favoritos');
+  // c) Explorar → Avaliação → ♥ Date → linha (a aba Favoritos saiu na v25; este é o caminho dela agora)
+  await page.locator('[data-pane=places] [data-fdrop=mark]').click(); await wait(250);
+  await page.locator('[data-pane=places] .fmenu [data-chip=date]').click(); await wait(250);
+  await page.locator('[data-pane=places] [data-fclose]').click(); await wait(200);
+  await page.locator('[data-pane=places] .row', { hasText: 'Ilha de Paquetá' }).locator('.row-main').click();
+  await opened('Explorar → Avaliação → ♥ Date');
+  await page.locator('[data-pane=places] [data-act=clear-facets]').click(); await wait(250);
   // d) Histórico → ⓘ → "Ver local"
   await page.click('.tab[data-tab=history]'); await wait(400);
   await page.locator('[data-view=history] .hrow').first().click(); await wait(500);
