@@ -1,0 +1,65 @@
+// Layouts do app (versão 26): o mesmo app e os mesmos dados, com "molduras" diferentes.
+//  - Layout 1 — Clássico: o de sempre (padrão). Nada muda nele.
+//  - Layout 2 — Moderno: as mesmas telas com visual novo e gestos.
+//  - Layout 3 — Repensado: tela Hoje, área Você, botão + central e busca em tudo.
+// A escolha é só uma preferência deste aparelho: fica no localStorage e NUNCA toca no banco de dados
+// (trocar de layout não grava, não apaga e não muda nenhum dado). O <html> recebe data-layout="1|2|3"
+// antes de desenhar a tela; o CSS e o JS de cada layout só valem com esse marcador.
+
+export const LAYOUTS = [
+  { id: '1', name: 'Layout 1 — Clássico', hint: 'O de sempre, com as 7 abas embaixo (padrão).' },
+  { id: '2', name: 'Layout 2 — Moderno', hint: 'As mesmas telas com visual novo: barra flutuante, títulos que encolhem, fotos maiores e ações por deslizar.' },
+  { id: '3', name: 'Layout 3 — Repensado', hint: 'Tela Hoje com o que importa agora, área Você, botão + para anotar qualquer coisa e busca em tudo.' },
+];
+
+const KEY = 'agentonator.layout';
+const BAD_KEY = 'agentonator.layout.failed'; // o layout que não conseguiu abrir (para não ficar em laço)
+const ids = new Set(LAYOUTS.map((l) => l.id));
+
+/** layout escolhido neste aparelho ('1' se nada foi escolhido ou se o valor for inválido) */
+export function currentLayout() {
+  try {
+    const q = new URLSearchParams(location.search).get('layout'); // saída de emergência: ?layout=1
+    if (q && ids.has(q)) localStorage.setItem(KEY, q);
+    const v = localStorage.getItem(KEY);
+    return v && ids.has(v) ? v : '1';
+  } catch {
+    return '1';
+  }
+}
+
+/** marca o <html> com o layout atual (chamado antes de montar a tela) */
+export function applyLayout() {
+  const id = currentLayout();
+  document.documentElement.dataset.layout = id;
+  return id;
+}
+
+/** troca de layout: grava a preferência e recarrega o app já no novo layout (os dados não mudam) */
+export function setLayout(id, { reload = true } = {}) {
+  if (!ids.has(id)) return;
+  try {
+    localStorage.setItem(KEY, id);
+    localStorage.removeItem(BAD_KEY);
+  } catch { /* sem localStorage: fica no layout atual */ }
+  if (reload) location.reload();
+}
+
+/**
+ * Rede de segurança: se um layout novo falhar ao abrir, o app volta sozinho para o Layout 1.
+ * Devolve true se trocou (e vai recarregar).
+ */
+export function fallBackToClassic(err) {
+  const id = currentLayout();
+  if (id === '1') return false;
+  console.error(`Layout ${id} falhou ao abrir — voltando para o Layout 1`, err);
+  try {
+    if (localStorage.getItem(BAD_KEY) === id) return false; // já tentou: não fica recarregando
+    localStorage.setItem(BAD_KEY, id);
+    localStorage.setItem(KEY, '1');
+  } catch { return false; }
+  location.reload();
+  return true;
+}
+
+export const isLayout = (id) => document.documentElement.dataset.layout === id;

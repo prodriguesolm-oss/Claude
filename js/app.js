@@ -8,8 +8,15 @@ import { createExploreView } from './views/explore.js';
 import { createSummaryView } from './views/summary.js';
 import { createTasksView } from './views/tasks.js';
 import { createNotesView } from './views/notes.js';
+import { applyLayout, fallBackToClassic, setLayout } from './layout.js';
+import { createTodayView } from './views/today.js';
+import { createYouView } from './views/you.js';
+import { openCapture } from './capture.js';
+import { initLayout2 } from './layout2.js';
+import { initLayout3 } from './layout3.js';
 
-const TABS = [
+// Layouts 1 e 2: as 7 abas de sempre. Layout 3: Hoje · Agenda · + · Explorar · Você (as outras ficam dentro de Você).
+const STD_TABS = [
   { id: 'agenda', label: 'Agenda', icon: 'calendar', make: createAgendaView },
   { id: 'explore', label: 'Explorar', icon: 'compass', make: createExploreView }, // Locais | Eventos
   { id: 'commitments', label: 'Compromissos', icon: 'repeat', make: createCommitmentsView },
@@ -18,6 +25,17 @@ const TABS = [
   { id: 'tasks', label: 'To do', icon: 'checklist', make: createTasksView },
   { id: 'notes', label: 'Notas', icon: 'notebook', make: createNotesView }, // Diário e Notas
 ];
+const HUB = ['commitments', 'history', 'summary', 'tasks', 'notes']; // no Layout 3, ficam dentro de "Você"
+const L3_TABS = [
+  { id: 'today', label: 'Hoje', icon: 'sun', make: () => createTodayView({ show }) },
+  STD_TABS[0], // Agenda
+  { id: 'capture', label: 'Adicionar', icon: 'plus', capture: true }, // botão + no meio (não é uma tela)
+  STD_TABS[1], // Explorar
+  { id: 'you', label: 'Você', icon: 'user', make: () => createYouView({ show }) },
+];
+let LAYOUT = '1';
+let TABS = STD_TABS; // botões da barra
+let VIEWS = STD_TABS; // telas montáveis
 
 const views = new Map(); // id -> { view, el, dirty }
 let current = null;
@@ -25,11 +43,14 @@ let current = null;
 function shell() {
   const app = document.getElementById('app');
   setHTML(app, html`
-    <main id="views">${TABS.map((t) => html`<section class="view" data-view="${t.id}" hidden></section>`)}</main>
+    <main id="views">${VIEWS.map((t) => html`<section class="view" data-view="${t.id}" hidden></section>`)}</main>
     <nav class="tabbar" role="tablist" aria-label="Abas">
-      ${TABS.map((t) => html`<button type="button" class="tab" role="tab" data-tab="${t.id}" aria-label="${t.label}">${ic(t.icon, 'i tab-ic')}<span>${t.label}</span></button>`)}
+      ${TABS.map((t) => (t.capture
+    ? html`<button type="button" class="tab tab-capture" data-capture="1" aria-label="${t.label}">${ic(t.icon, 'i tab-ic')}</button>`
+    : html`<button type="button" class="tab" role="tab" data-tab="${t.id}" aria-label="${t.label}">${ic(t.icon, 'i tab-ic')}<span>${t.label}</span></button>`))}
     </nav>
     <div class="tabbar-fade l" aria-hidden="true"></div><div class="tabbar-fade r" aria-hidden="true"></div>
+    ${LAYOUT === '3' ? html`<button type="button" class="l3-back" data-act="hub-back" hidden>${ic('chevL', 'i sm')}<span>Você</span></button>` : ''}
     <div id="overlays"></div>`);
   // se as abas não couberem, a barra desliza para os lados; um esmaecido na borda mostra que tem mais
   const bar = app.querySelector('.tabbar');
@@ -44,6 +65,7 @@ function shell() {
   window.addEventListener('resize', syncFades);
   requestAnimationFrame(syncFades);
   app.querySelector('.tabbar').addEventListener('click', (e) => {
+    if (e.target.closest('[data-capture]')) { openCapture(); return; } // Layout 3: + no meio da barra
     const b = e.target.closest('[data-tab]');
     if (!b) return;
     if (b.dataset.tab === current) {
@@ -54,11 +76,12 @@ function shell() {
     }
     show(b.dataset.tab);
   });
+  app.querySelector('.l3-back')?.addEventListener('click', () => show('you')); // Layout 3: volta para "Você"
 }
 
 function ensure(id) {
   if (views.has(id)) return views.get(id);
-  const tab = TABS.find((t) => t.id === id);
+  const tab = VIEWS.find((t) => t.id === id);
   const el = document.querySelector(`[data-view="${id}"]`);
   const view = tab.make();
   view.mount(el);
@@ -72,8 +95,15 @@ export function show(id, opts = {}) {
   for (const [vid, v] of views) v.el.hidden = vid !== id;
   entry.el.hidden = false;
   current = id;
-  document.querySelectorAll('.tab').forEach((b) => {
-    const on = b.dataset.tab === id;
+  const inHub = LAYOUT === '3' && HUB.includes(id); // Layout 3: telas de dentro de "Você" acendem a aba Você
+  if (LAYOUT === '3') {
+    document.body.classList.toggle('hub-child', inHub);
+    const back = document.querySelector('.l3-back');
+    if (back) back.hidden = !inHub;
+  }
+  const tabId = inHub ? 'you' : id;
+  document.querySelectorAll('.tab[data-tab]').forEach((b) => {
+    const on = b.dataset.tab === tabId;
     b.classList.toggle('on', on);
     b.setAttribute('aria-selected', on ? 'true' : 'false');
     if (on) { // a aba escolhida fica inteira à vista na barra
@@ -87,6 +117,7 @@ export function show(id, opts = {}) {
   else if (entry.dirty) { entry.view.update(); }
   entry.dirty = false;
   entry.view.onShow?.();
+  if (LAYOUT !== '1') document.dispatchEvent(new CustomEvent('ag:show', { detail: { id, el: entry.el } }));
 }
 
 function onStoreChange() {
@@ -119,7 +150,9 @@ function fatal(err) {
     <p>${err?.message || String(err)}</p>
     <p class="muted">Seus dados não foram apagados. Feche o app por completo (deslize para cima no seletor de apps) e abra de novo.</p>
     <button type="button" class="btn primary" onclick="location.reload()">Tentar novamente</button>
+    ${LAYOUT !== '1' ? html`<button type="button" class="btn plain" data-act="layout1">Voltar ao Layout 1</button>` : ''}
   </div>`);
+  app.querySelector('[data-act=layout1]')?.addEventListener('click', () => setLayout('1'));
 }
 
 // Se alguma gravação falhar fora de um formulário (ex.: favoritar), avisa em vez de falhar em silêncio.
@@ -163,7 +196,15 @@ function setupUpdates() {
 }
 
 async function boot() {
-  shell();
+  LAYOUT = applyLayout(); // <html data-layout="1|2|3"> antes de desenhar (preferência deste aparelho)
+  if (LAYOUT === '3') {
+    TABS = L3_TABS;
+    VIEWS = [...L3_TABS.filter((t) => !t.capture), ...STD_TABS.filter((t) => HUB.includes(t.id))];
+  }
+  if (LAYOUT === '1') shell();
+  else {
+    try { shell(); } catch (err) { if (fallBackToClassic(err)) return; throw err; }
+  }
   trackVisualViewport();
   try {
     await init();
@@ -174,13 +215,21 @@ async function boot() {
   document.documentElement.classList.add('ready');
   subscribe(onStoreChange);
   subscribe(() => scheduleSync()); // qualquer mudança -> atualiza os avisos no servidor
-  show('agenda');
+  if (LAYOUT === '1') show('agenda');
+  else {
+    // rede de segurança: se o layout novo não abrir, volta sozinho para o Layout 1
+    try {
+      initLayout2({ show, current: () => current, layout: LAYOUT }); // visual moderno (Layouts 2 e 3)
+      if (LAYOUT === '3') initLayout3({ show, current: () => current });
+      show(LAYOUT === '3' ? 'today' : 'agenda');
+    } catch (err) { if (fallBackToClassic(err)) return; fatal(err); return; }
+  }
   scheduleSync(800);
 
   // a cada minuto: conclui o que passou e atualiza a linha do "agora"
   setInterval(async () => {
     await runSweep().catch(console.error);
-    if (current === 'agenda' && !overlayCount()) views.get('agenda')?.view.tick();
+    if ((current === 'agenda' || current === 'today') && !overlayCount()) views.get(current)?.view.tick?.();
   }, 60_000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {

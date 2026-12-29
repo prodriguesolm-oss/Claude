@@ -694,6 +694,30 @@ export function openCommitmentForm({ id = null, prefill = {} } = {}) {
 
 let gotoMin = 30; // a última duração escolhida (vale enquanto o app está aberto)
 
+/** a duração do "Ir para…" usada por último (padrão 30 min) */
+export const lastGotoMinutes = () => gotoMin;
+
+/**
+ * Cria o horário avulso "Ir para <região>" (o mesmo que tocar numa região no "Ir para…"), perguntando
+ * o que fazer se bater com outro horário. -> o item salvo, ou undefined se desistiu.
+ * minutes: duração (padrão: a última usada). prefill: { optionOf?, replacing? } como nos formulários.
+ */
+export async function createGotoItem(regionId, { start = defaultStart(), minutes = gotoMin, prefill = {} } = {}) {
+  const r = regionById(state, regionId);
+  if (!r) return undefined;
+  const title = `Ir para ${r.name}`;
+  const end = start + minutes * MIN;
+  let res = { start, end, moves: [] };
+  if (!freeSlot(prefill)) {
+    res = await resolveConflicts({ key: 'new', start, end, title });
+    if (!res) return undefined;
+  }
+  const saved = await saveItem({ title, note: 'Deslocamento', start: res.start, end: res.end, goto: r.id });
+  await applyMoves(res.moves);
+  await afterSave(prefill, `item:${saved.id}`);
+  return saved;
+}
+
 /**
  * Lista das regiões e sub-regiões (com busca) e a duração do deslocamento. Tocar numa delas cria o
  * horário avulso "Ir para <região>" no horário escolhido — sem digitar nada.
@@ -749,19 +773,8 @@ export function openGotoPicker({ prefill = {} } = {}) {
     if (e.target.closest('[data-act="regions"]')) { const { openRegionsManager } = await import('./regions.js'); await openRegionsManager(); render(); return; }
     const g = e.target.closest('[data-goto]');
     if (!g) return;
-    const r = regionById(state, g.dataset.goto);
-    if (!r) return;
-    const title = `Ir para ${r.name}`;
-    const end = start + gotoMin * MIN;
-    let res = { start, end, moves: [] };
-    if (!freeSlot(prefill)) {
-      res = await resolveConflicts({ key: 'new', start, end, title });
-      if (!res) return;
-    }
-    const saved = await saveItem({ title, note: 'Deslocamento', start: res.start, end: res.end, goto: r.id });
-    await applyMoves(res.moves);
-    await afterSave(prefill, `item:${saved.id}`);
-    ctl.close(saved);
+    const saved = await createGotoItem(g.dataset.goto, { start, minutes: gotoMin, prefill });
+    if (saved) ctl.close(saved);
   });
   return ctl.result;
 }
