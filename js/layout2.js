@@ -285,6 +285,7 @@ function settle(row, x) {
   row.classList.remove('l2-drag');
   clearTimeout(row.l2Timer);
   if (x < 0) {
+    row.classList.remove('l2-peek');
     row.classList.add('l2-open', 'l2-held');
     setDx(row, x);
     sw.open = { row, key: keyOf(row) };
@@ -293,7 +294,7 @@ function settle(row, x) {
   row.classList.remove('l2-held');
   setDx(row, 0);
   if (sw.open?.row === row) sw.open = null;
-  row.l2Timer = setTimeout(() => { if (sw.g?.row !== row && sw.open?.row !== row) row.classList.remove('l2-open'); }, 460);
+  row.l2Timer = setTimeout(() => { if (sw.g?.row !== row && sw.open?.row !== row) row.classList.remove('l2-open', 'l2-peek'); }, 460);
 }
 
 function closeOpen() {
@@ -347,7 +348,7 @@ function onMove(e) {
     g.w = trayW(g.row);
     if (sw.open && sw.open.row !== g.row) closeOpen();
     clearTimeout(g.row.l2Timer);
-    g.row.classList.remove('l2-held');
+    g.row.classList.remove('l2-held', 'l2-peek');
     g.row.classList.add('l2-open', 'l2-drag');
     try { g.row.setPointerCapture(e.pointerId); } catch { /* o dedo já está "preso" à linha */ }
   }
@@ -428,7 +429,7 @@ function maybeHint(sec) {
     if (reduceMotion()) return;
     clearTimeout(row.l2Timer);
     row.classList.remove('l2-drag');
-    row.classList.add('l2-open');
+    row.classList.add('l2-open', 'l2-peek'); // só uma espiada: a bandeja aparece mas não recebe toques
     setDx(row, -Math.min(84, trayW(row) / 2.6));
     row.l2Timer = setTimeout(() => { if (sw.open?.row !== row && sw.g?.row !== row) settle(row, 0); }, 700);
   }, 650);

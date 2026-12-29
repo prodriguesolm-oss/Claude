@@ -28,7 +28,7 @@ html[data-layout="2"] .tab.on { color: var(--accent); background: rgba(142, 140,
 html[data-layout="2"] .tab:active { transform: scale(.92); }
 html[data-layout="2"] .tab .tab-ic { width: 24px; height: 24px; }
 html[data-layout="2"] .tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 10px; letter-spacing: -.25px; }
-@media (max-width: 370px) {
+@media (max-width: 389px) {
   html[data-layout="2"] .tab { min-width: 34px; padding: 0 2px; }
   html[data-layout="2"] .tab span { font-size: 9px; letter-spacing: -.35px; }
 }
@@ -91,11 +91,14 @@ html:is([data-layout="2"],[data-layout="3"]) .l2-scrolled header.vh > .l2-big ~ 
 /* encolhido: a faixa vazia embaixo do cabeçalho deixa o toque passar para a lista */
 html:is([data-layout="2"],[data-layout="3"]) .l2-scrolled header.vh { pointer-events: none; }
 html:is([data-layout="2"],[data-layout="3"]) .l2-scrolled header.vh > :not(.l2-big) { pointer-events: auto; }
+/* …mas o vidro que continua à vista (o ::before, já encolhido) segura o toque: nas frestas entre a busca e os filtros
+   um toque não atravessa para a lista escondida atrás dele (ex.: marcar uma tarefa que nem dava para ver) */
+html:is([data-layout="2"],[data-layout="3"]) .l2-scrolled header.vh::before { pointer-events: auto; }
 html:is([data-layout="2"],[data-layout="3"]) header.vh .vh-row { margin: 0; min-height: 50px; padding: 0 0 7px; align-items: center; }
 html:is([data-layout="2"],[data-layout="3"]) header.vh h1 { margin: 0; font-size: 34px; font-weight: 800; letter-spacing: -.4px; line-height: 41px; }
 html:is([data-layout="2"],[data-layout="3"]) header.vh .vh-row > h1 { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html:is([data-layout="2"],[data-layout="3"]) header.vh .vh-row > .vh-right { flex: none; }
-html:is([data-layout="2"],[data-layout="3"]) .vh-count { font-size: 14px; color: var(--text3); font-weight: 500; }
+html:is([data-layout="2"],[data-layout="3"]) .vh-count { font-size: 14px; color: var(--text2); font-weight: 500; }
 /* título comprido: o layout2.js liga estes passos até caber (sem cortar o título) */
 html:is([data-layout="2"],[data-layout="3"]) header.vh.l2-fit1 h1 { font-size: 30px; letter-spacing: -.3px; }
 html:is([data-layout="2"],[data-layout="3"]) header.vh.l2-fit2 .vh-right .sort-btn { width: 30px; padding: 0; justify-content: center; }
@@ -150,13 +153,13 @@ html:is([data-layout="2"],[data-layout="3"]) .sec-h {
   margin: 24px 6px 9px; font-size: 15px; font-weight: 700; letter-spacing: -.1px; text-transform: none; color: var(--text);
 }
 html:is([data-layout="2"],[data-layout="3"]) .sec-h:first-child { margin-top: 12px; }
-html:is([data-layout="2"],[data-layout="3"]) .sec-h small { font-size: 13.5px; font-weight: 600; color: var(--text3); }
+html:is([data-layout="2"],[data-layout="3"]) .sec-h small { font-size: 13.5px; font-weight: 600; color: var(--text2); }
 html:is([data-layout="2"],[data-layout="3"]) .row-title { font-weight: 650; letter-spacing: -.2px; }
 html:is([data-layout="2"],[data-layout="3"]) .badge { border-radius: 7px; }
 html:is([data-layout="2"],[data-layout="3"]) .thumb { border-radius: 14px; }
 html:is([data-layout="2"],[data-layout="3"]) .thumb.md { border-radius: 12px; }
 html:is([data-layout="2"],[data-layout="3"]) .thumb.sm { border-radius: 10px; }
-html:is([data-layout="2"],[data-layout="3"]) .note.center { color: var(--text3); }
+html:is([data-layout="2"],[data-layout="3"]) .note.center { color: var(--text2); }
 html:is([data-layout="2"],[data-layout="3"]) .empty-ic { border-radius: 28px; }
 html:is([data-layout="2"],[data-layout="3"]) .btn { border-radius: 14px; transition: transform .15s, opacity .15s; }
 html:is([data-layout="2"],[data-layout="3"]) .btn:active { transform: scale(.97); opacity: .85; }
@@ -218,6 +221,7 @@ html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v {
   opacity: 0; pointer-events: none; transition: opacity .16s ease;
 }
 html[data-layout="2"] [data-view="explore"] .list .row.l2-open > .tgls.v { opacity: 1; pointer-events: auto; }
+html[data-layout="2"] [data-view="explore"] .list .row.l2-open.l2-peek > .tgls.v { pointer-events: none; } /* a espiada da dica */
 html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl {
   --l2-c: var(--text2); --l2-bg: var(--fill2);
   flex: 1 1 0; min-width: 0; width: auto; height: auto;
@@ -254,6 +258,8 @@ html:is([data-layout="2"],[data-layout="3"]) .ag-head { background: rgba(10, 10,
 /* mesma altura total da linha de cima (8px de folga); o ⚙ fica na mesma altura do ⚙ das outras telas */
 html:is([data-layout="2"],[data-layout="3"]) .ag-top { padding-top: 3px; padding-bottom: 5px; }
 html:is([data-layout="2"],[data-layout="3"]) .ag-month { font-size: 28px; font-weight: 800; letter-spacing: -.5px; line-height: 34px; }
+/* tela estreita (iPhone SE de 320pt, "Zoom de tela"): o mês menor, para o ⚙ caber (como no Layout 1) */
+@media (max-width: 360px) { html:is([data-layout="2"],[data-layout="3"]) .ag-month { font-size: 21px; line-height: 28px; } }
 html:is([data-layout="2"],[data-layout="3"]) .pill { background: rgba(142, 140, 255, .14); transition: transform .15s, background-color .15s; }
 html:is([data-layout="2"],[data-layout="3"]) .pill:active { transform: scale(.94); }
 html:is([data-layout="2"],[data-layout="3"]) .wd.sel .wd-n { box-shadow: 0 3px 10px rgba(0, 0, 0, .35); }
@@ -285,7 +291,7 @@ html:is([data-layout="2"],[data-layout="3"]) .fab:active { transform: scale(.9);
 html:is([data-layout="2"],[data-layout="3"]) .sm-body { padding: 4px 16px 0; }
 html:is([data-layout="2"],[data-layout="3"]) .sm-body .card { border-radius: 20px; padding: 16px; margin-top: 14px; border: .5px solid rgba(255, 255, 255, .06); }
 html:is([data-layout="2"],[data-layout="3"]) .tbar, html:is([data-layout="2"],[data-layout="3"]) .tseg { border-radius: 7px; }
-html:is([data-layout="2"],[data-layout="3"]) .sm-cap { color: var(--text3); }
+html:is([data-layout="2"],[data-layout="3"]) .sm-cap { color: var(--text2); }
 html:is([data-layout="2"],[data-layout="3"]) .sm-empty { border-radius: 18px; }
 html:is([data-layout="2"],[data-layout="3"]) .mlist .mrow { padding: 13px 14px 13px 16px; }
 html:is([data-layout="2"],[data-layout="3"]) .stats { padding: 14px 16px 0; gap: 10px; }
@@ -305,7 +311,7 @@ html:is([data-layout="2"],[data-layout="3"]) .ncard {
 }
 html:is([data-layout="2"],[data-layout="3"]) .ncard:active { transform: scale(.98); }
 html:is([data-layout="2"],[data-layout="3"]) .ncard-ph { width: 60px; height: 60px; border-radius: 13px; }
-html:is([data-layout="2"],[data-layout="3"]) .list-meta { padding: 12px 22px 0; color: var(--text3); }
+html:is([data-layout="2"],[data-layout="3"]) .list-meta { padding: 12px 22px 0; color: var(--text2); }
 
 /* ---------- folhas, menus de ação, alertas e avisos ---------- */
 html:is([data-layout="2"],[data-layout="3"]) .sheet { border-radius: 22px 22px 0 0; box-shadow: 0 -14px 50px rgba(0, 0, 0, .6); }

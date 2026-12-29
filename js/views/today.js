@@ -603,8 +603,11 @@ export function createTodayView({ show } = {}) {
       case 'gap': {
         const h = getGapHint();
         const g = h && findGap(h.from, { excludeKey: h.excludeKey });
+        const now = Date.now();
+        // conferido na hora do toque: o espaço é de hoje e o próximo ainda não começou (senão a oferta só some)
+        if (!g || dayDiff(g.from, now) !== 0 || !g.next || g.next.start <= now) { render(); return; }
         setGapHint(null);
-        if (g) await openGapSheet(g);
+        await openGapSheet(g);
         return;
       }
       case 'gap-close': setGapHint(null); return;

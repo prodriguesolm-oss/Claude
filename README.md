@@ -284,6 +284,8 @@ node tests/v24.cjs               # idas ao local na lista (vezes, horas, última
 node tests/v25.cjs               # sem a aba Favoritos: os favoritos pelo filtro Avaliação do Explorar
 node tests/v26.cjs               # Aparência: trocar de layout sem mexer nos dados, ?layout, volta segura ao Layout 1
 APP_URL='http://localhost:8765/?layout=2' node tests/layout2.cjs   # Layout 2 (barra flutuante, títulos, deslizar)
+node tests/layout2-toques.cjs    # Layout 2: toques que não atravessam o vidro, espiada da dica, telas estreitas
+node tests/sw-update.cjs         # atualização com service worker de verdade (versão nova, interrompida, offline)
 node tests/layout3-nav.cjs       # Layout 3: barra com +, tela Você, "‹ Você", folha Adicionar
 node tests/layout3-today.cjs     # Layout 3: tela Hoje
 node tests/layout3-search.cjs    # Layout 3: busca em tudo
