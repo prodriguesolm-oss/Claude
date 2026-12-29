@@ -12,6 +12,10 @@ export const LAYOUTS = [
   { id: '3', name: 'Layout 3 — Repensado', hint: 'Tela Hoje com o que importa agora, área Você, botão + para anotar qualquer coisa e busca em tudo.' },
 ];
 
+// enquanto os layouts 2 e 3 estão em construção, o grupo "Aparência" fica escondido nos Ajustes
+// (dá para testar com ?layout=2 ou ?layout=3 no endereço). Vira true quando estiverem prontos.
+export const LAYOUTS_READY = false;
+
 const KEY = 'agentonator.layout';
 const BAD_KEY = 'agentonator.layout.failed'; // o layout que não conseguiu abrir (para não ficar em laço)
 const ids = new Set(LAYOUTS.map((l) => l.id));

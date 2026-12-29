@@ -31,7 +31,7 @@ const remindText = (m) => (m === 0 ? 'Notificar na hora do início' : `Notificar
 
 // (importado aqui também: o botão "Ver local" da ficha de um item da agenda usa)
 import { openPlaceDetail } from './placeview.js';
-import { LAYOUTS, currentLayout, setLayout } from './layout.js';
+import { LAYOUTS, LAYOUTS_READY, currentLayout, setLayout } from './layout.js';
 export { openPlaceDetail };
 
 // ---------- item da agenda ----------
@@ -339,9 +339,9 @@ export function openSettings() {
     const nSub = subsOf(state).length;
     const lay = currentLayout();
     setHTML(ctl.body, html`<form class="form" onsubmit="return false">
-      <div class="group-label">Aparência</div>
+      ${LAYOUTS_READY || lay !== '1' ? html`<div class="group-label">Aparência</div>
       <div class="form-group" data-ref="layouts">${LAYOUTS.map((l) => html`<button type="button" class="cell radio" data-layout-pick="${l.id}"><span class="grow"><span class="cell-title">${l.name}</span><span class="cell-hint">${l.hint}</span></span>${lay === l.id ? ic('check', 'i accent') : ''}</button>`)}</div>
-      <div class="group-foot">Só muda o jeito de ver: seus dados continuam os mesmos em qualquer layout. Dá para voltar quando quiser, por aqui.</div>
+      <div class="group-foot">Só muda o jeito de ver: seus dados continuam os mesmos em qualquer layout. Dá para voltar quando quiser, por aqui.</div>` : ''}
       <div class="group-label">Conflitos de horário</div>
       <div class="form-group">${POLICIES.map(([v, label, hint]) => html`<button type="button" class="cell radio" data-policy="${v}"><span class="grow"><span class="cell-title">${label}</span><span class="cell-hint">${hint}</span></span>${currentPolicy(s) === v ? ic('check', 'i accent') : ''}</button>`)}</div>
       ${notificationsHtml(s)}
