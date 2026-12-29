@@ -1,0 +1,342 @@
+/* Layout 2 — Moderno, e a "pele" moderna que o Layout 3 também usa.
+   Tudo aqui só vale com <html data-layout="2"> ou "3": o Layout 1 (Clássico) não é tocado.
+     html:is([data-layout="2"],[data-layout="3"]) …  = pele moderna (Layouts 2 e 3)
+     html[data-layout="2"] …                          = só o Layout 2 (barra flutuante; Explorar com fotos maiores e deslizar)
+   Agenda: só cores, cantos e sombras — a linha do tempo (posições e alturas em px) não muda. */
+
+/* ---------- Layout 2: barra de abas flutuante (as 7 abas cabem sem deslizar) ---------- */
+html[data-layout="2"] {
+  /* tudo o que fica acima da barra (conteúdo, +, ↶↷, dicas, avisos) usa estas duas medidas */
+  --tab-h: 60px;
+  --tab-pb: max(calc(var(--safe-b) - 4px), 10px);
+}
+html[data-layout="2"] .tabbar {
+  left: calc(12px + var(--safe-l)); right: calc(12px + var(--safe-r)); bottom: var(--tab-pb);
+  height: var(--tab-h); padding: 4px; overflow: hidden;
+  border-radius: 30px; border: .5px solid rgba(255, 255, 255, .12);
+  background: rgba(28, 28, 30, .72);
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .6), 0 2px 10px rgba(0, 0, 0, .35);
+}
+html[data-layout="2"] .tabbar-fade { display: none; }
+html[data-layout="2"] .tab {
+  flex: 1 1 auto; min-width: 42px; padding: 0 4px; gap: 3px; border-radius: 26px;
+  color: rgba(235, 235, 245, .58);
+  transition: color .2s ease, background-color .25s ease, transform .15s ease;
+}
+html[data-layout="2"] .tab.on { color: var(--accent); background: rgba(142, 140, 255, .17); }
+html[data-layout="2"] .tab:active { transform: scale(.92); }
+html[data-layout="2"] .tab .tab-ic { width: 24px; height: 24px; }
+html[data-layout="2"] .tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 10px; letter-spacing: -.25px; }
+@media (max-width: 370px) {
+  html[data-layout="2"] .tab { min-width: 34px; padding: 0 2px; }
+  html[data-layout="2"] .tab span { font-size: 9px; letter-spacing: -.35px; }
+}
+@media (min-width: 700px) { html[data-layout="2"] .tabbar { max-width: 456px; } }
+
+/* ---------- cabeçalhos: linha de navegação (⚙) + título grande que encolhe ao rolar ---------- */
+/* O cabeçalho continua preso no topo exatamente como no Layout 1 (mesma altura, nada muda de lugar na rolagem).
+   O "encolher" não muda o layout: o título grande sai (transform/opacidade), busca e filtros sobem para o lugar
+   dele (top relativo) e o vidro do fundo (::before) encolhe junto — a faixa que sobra embaixo deixa ver (e tocar)
+   a lista.
+   --l2-t = altura do título grande, medida pelo layout2.js; .l2-moved = rolou; .l2-scrolled = o título já saiu */
+html:is([data-layout="2"],[data-layout="3"]) header.vh {
+  padding: var(--safe-t) 16px 10px;
+  background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none;
+  border-bottom-color: transparent;
+}
+html:is([data-layout="2"],[data-layout="3"]) header.vh::before {
+  content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none;
+  background: rgba(18, 18, 20, .84); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  border-bottom: .5px solid rgba(84, 84, 88, .55);
+  opacity: 0; transition: opacity .22s ease, transform .26s cubic-bezier(.2, .8, .2, 1);
+}
+/* com o conteúdo passando por baixo: vidro escuro e a linha fina embaixo (como no iOS) */
+html:is([data-layout="2"],[data-layout="3"]) .l2-moved header.vh::before { opacity: 1; }
+html:is([data-layout="2"],[data-layout="3"]) .l2-scrolled header.vh::before { transform: translateY(calc(-1 * var(--l2-t, 0px))); }
+html:is([data-layout="2"],[data-layout="3"]) .l2-nav {
+  position: relative; z-index: 5;
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center;
+  height: 44px; pointer-events: none;
+}
+html:is([data-layout="2"],[data-layout="3"]) .l2-nav > * { pointer-events: auto; }
+html:is([data-layout="2"],[data-layout="3"]) .l2-nav-t {
+  grid-column: 2; min-width: 0; text-align: center; pointer-events: none;
+  font-size: 17px; font-weight: 650; letter-spacing: -.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  opacity: 0; transform: translateY(5px); transition: opacity .2s ease, transform .24s cubic-bezier(.2, .8, .2, 1);
+}
+html:is([data-layout="2"],[data-layout="3"]) .l2-scrolled .l2-nav-t { opacity: 1; transform: none; transition-delay: .04s; }
+/* ⚙ e o botão de Ajustes da Agenda: o mesmo botão redondo, no mesmo lugar em todas as telas */
+html:is([data-layout="2"],[data-layout="3"]) :is(.l2-gear, .ag-tools [data-act="settings"]) {
+  position: relative; width: 34px; height: 34px; border-radius: 17px; display: grid; place-items: center;
+  color: var(--accent); background: rgba(118, 118, 128, .22);
+  transition: transform .15s ease, background-color .15s;
+}
+html:is([data-layout="2"],[data-layout="3"]) .l2-gear { grid-column: 3; justify-self: end; }
+html:is([data-layout="2"],[data-layout="3"]) :is(.l2-gear, .ag-tools [data-act="settings"])::before { content: ""; position: absolute; inset: -5px; } /* toque de 44px */
+html:is([data-layout="2"],[data-layout="3"]) :is(.l2-gear, .ag-tools [data-act="settings"]) .i { width: 20px; height: 20px; stroke-width: 1.9; }
+html:is([data-layout="2"],[data-layout="3"]) :is(.l2-gear, .ag-tools [data-act="settings"]):active { transform: scale(.9); background: rgba(142, 140, 255, .24); }
+
+/* título grande (34px): ao rolar, sai subindo e diminuindo; o que vem depois dele sobe para o lugar dele */
+html:is([data-layout="2"],[data-layout="3"]) header.vh > [data-ref="title"] { display: flow-root; }
+html:is([data-layout="2"],[data-layout="3"]) header.vh > .l2-big {
+  position: relative; z-index: 1; transform-origin: 0 60%;
+  transition: opacity .18s ease, transform .26s cubic-bezier(.2, .8, .2, 1);
+}
+/* busca e filtros sobem com "top" (posição relativa, sem mudar o layout) e não com transform: no iPhone, campo de
+   texto dentro de algo com transform às vezes mostra o cursor fora do lugar */
+html:is([data-layout="2"],[data-layout="3"]) header.vh > .l2-big ~ * { position: relative; top: 0; transition: top .26s cubic-bezier(.2, .8, .2, 1); }
+html:is([data-layout="2"],[data-layout="3"]) .l2-scrolled header.vh > .l2-big { opacity: 0; transform: translateY(calc(-.45 * var(--l2-t, 0px))) scale(.92); }
+html:is([data-layout="2"],[data-layout="3"]) .l2-scrolled header.vh > .l2-big ~ * { top: calc(-1 * var(--l2-t, 0px)); }
+/* encolhido: a faixa vazia embaixo do cabeçalho deixa o toque passar para a lista */
+html:is([data-layout="2"],[data-layout="3"]) .l2-scrolled header.vh { pointer-events: none; }
+html:is([data-layout="2"],[data-layout="3"]) .l2-scrolled header.vh > :not(.l2-big) { pointer-events: auto; }
+html:is([data-layout="2"],[data-layout="3"]) header.vh .vh-row { margin: 0; min-height: 50px; padding: 0 0 7px; align-items: center; }
+html:is([data-layout="2"],[data-layout="3"]) header.vh h1 { margin: 0; font-size: 34px; font-weight: 800; letter-spacing: -.4px; line-height: 41px; }
+html:is([data-layout="2"],[data-layout="3"]) header.vh .vh-row > h1 { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html:is([data-layout="2"],[data-layout="3"]) header.vh .vh-row > .vh-right { flex: none; }
+html:is([data-layout="2"],[data-layout="3"]) .vh-count { font-size: 14px; color: var(--text3); font-weight: 500; }
+/* título comprido: o layout2.js liga estes passos até caber (sem cortar o título) */
+html:is([data-layout="2"],[data-layout="3"]) header.vh.l2-fit1 h1 { font-size: 30px; letter-spacing: -.3px; }
+html:is([data-layout="2"],[data-layout="3"]) header.vh.l2-fit2 .vh-right .sort-btn { width: 30px; padding: 0; justify-content: center; }
+html:is([data-layout="2"],[data-layout="3"]) header.vh.l2-fit2 .vh-right .sort-btn span { display: none; }
+html:is([data-layout="2"],[data-layout="3"]) header.vh.l2-fit3 .vh-count { display: none; }
+html:is([data-layout="2"],[data-layout="3"]) header.vh.l2-fit4 h1 { font-size: 26px; letter-spacing: -.2px; }
+/* Afazeres (dentro da Agenda): abre no meio da lista e o título tem o Dia | Afazeres → fica sempre à vista */
+html:is([data-layout="2"],[data-layout="3"]) .l2-scrolled .ag-todos header.vh > .l2-big { opacity: 1; transform: none; pointer-events: auto; }
+html:is([data-layout="2"],[data-layout="3"]) .l2-scrolled .ag-todos header.vh > .l2-big ~ * { top: 0; }
+html:is([data-layout="2"],[data-layout="3"]) .l2-scrolled .ag-todos header.vh::before { transform: none; }
+html:is([data-layout="2"],[data-layout="3"]) .ag-todos .l2-nav-t { display: none; }
+/* Explorar: o alternador Locais | Eventos faz o papel do título grande */
+html:is([data-layout="2"],[data-layout="3"]) header.vh .seg-row { margin: 0; min-height: 0; padding: 0 0 10px; }
+
+/* ---------- busca, filtros (pílulas), ordenar, alternadores ---------- */
+html:is([data-layout="2"],[data-layout="3"]) .search { height: 38px; padding: 0 10px; border-radius: 12px; background: rgba(118, 118, 128, .2); }
+html:is([data-layout="2"],[data-layout="3"]) .search .i { color: var(--text3); }
+html:is([data-layout="2"],[data-layout="3"]) :is(.chip, .fdrop) {
+  height: 32px; border-radius: 16px; background: rgba(118, 118, 128, .2); font-weight: 600; font-size: 14.5px;
+  transition: background-color .15s, color .15s, transform .15s, box-shadow .15s;
+}
+html:is([data-layout="2"],[data-layout="3"]) :is(.chip, .fdrop):active { transform: scale(.95); }
+html:is([data-layout="2"],[data-layout="3"]) :is(.chip.on, .fdrop.on) {
+  background: linear-gradient(135deg, #8e8cff, #5e5ce6); color: #fff;
+  box-shadow: 0 4px 14px rgba(94, 92, 230, .35);
+}
+html:is([data-layout="2"],[data-layout="3"]) :is(.chip.on, .fdrop.on) small { color: rgba(255, 255, 255, .78); }
+html:is([data-layout="2"],[data-layout="3"]) .fdrop.open:not(.on) { background: rgba(118, 118, 128, .36); }
+html:is([data-layout="2"],[data-layout="3"]) :is(.chip.clear, .fdrop.clear) { background: transparent; box-shadow: none; color: var(--accent); }
+html:is([data-layout="2"],[data-layout="3"]) .chip.add { background: transparent; }
+html:is([data-layout="2"],[data-layout="3"]) .fmenu { border-radius: 20px; background: rgba(40, 40, 43, .97); }
+html:is([data-layout="2"],[data-layout="3"]) .fopt.on .fchk { background: var(--accent2); border-color: var(--accent2); }
+html:is([data-layout="2"],[data-layout="3"]) .sort-btn { height: 30px; border-radius: 15px; background: rgba(142, 140, 255, .14); transition: transform .15s, background-color .15s; }
+html:is([data-layout="2"],[data-layout="3"]) .sort-btn:active { transform: scale(.94); }
+html:is([data-layout="2"],[data-layout="3"]) .icon-btn { background: rgba(118, 118, 128, .22); transition: transform .15s, background-color .15s; }
+html:is([data-layout="2"],[data-layout="3"]) .icon-btn:active { transform: scale(.9); }
+/* alternadores (Locais | Eventos, Total | Por dia, Dia | Afazeres…): pílula com a opção escolhida em destaque */
+html:is([data-layout="2"],[data-layout="3"]) :is(.seg, .seg2):not(.wrap):not(.opseg) { border-radius: 999px; padding: 3px; background: rgba(118, 118, 128, .2); }
+html:is([data-layout="2"],[data-layout="3"]) :is(.seg:not(.wrap):not(.opseg) button, .seg2-btn) { border-radius: 999px; transition: background-color .2s, color .2s, box-shadow .2s; }
+html:is([data-layout="2"],[data-layout="3"]) :is(.seg:not(.wrap):not(.opseg) button.on, .seg2-btn.on) {
+  background: #5a5a5f; color: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .35), inset 0 .5px 0 rgba(255, 255, 255, .12);
+}
+html:is([data-layout="2"],[data-layout="3"]) header.vh .seg2-btn { height: 36px; font-size: 16px; }
+/* o Dia | Afazeres da Agenda mantém as medidas do Layout 1 (a altura do topo da Agenda não muda) */
+html:is([data-layout="2"],[data-layout="3"]) .seg.mini:not(.wrap):not(.opseg) { padding: 2px; }
+html:is([data-layout="2"],[data-layout="3"]) .seg.mini button { height: 26px; }
+
+/* ---------- listas: grupos, cabeçalhos de seção, linhas ---------- */
+html:is([data-layout="2"],[data-layout="3"]) .list { padding: 6px 16px 0; }
+html:is([data-layout="2"],[data-layout="3"]) .group { border-radius: 18px; border: .5px solid rgba(255, 255, 255, .06); }
+html:is([data-layout="2"],[data-layout="3"]) .sec-h {
+  margin: 24px 6px 9px; font-size: 15px; font-weight: 700; letter-spacing: -.1px; text-transform: none; color: var(--text);
+}
+html:is([data-layout="2"],[data-layout="3"]) .sec-h:first-child { margin-top: 12px; }
+html:is([data-layout="2"],[data-layout="3"]) .sec-h small { font-size: 13.5px; font-weight: 600; color: var(--text3); }
+html:is([data-layout="2"],[data-layout="3"]) .row-title { font-weight: 650; letter-spacing: -.2px; }
+html:is([data-layout="2"],[data-layout="3"]) .badge { border-radius: 7px; }
+html:is([data-layout="2"],[data-layout="3"]) .thumb { border-radius: 14px; }
+html:is([data-layout="2"],[data-layout="3"]) .thumb.md { border-radius: 12px; }
+html:is([data-layout="2"],[data-layout="3"]) .thumb.sm { border-radius: 10px; }
+html:is([data-layout="2"],[data-layout="3"]) .note.center { color: var(--text3); }
+html:is([data-layout="2"],[data-layout="3"]) .empty-ic { border-radius: 28px; }
+html:is([data-layout="2"],[data-layout="3"]) .btn { border-radius: 14px; transition: transform .15s, opacity .15s; }
+html:is([data-layout="2"],[data-layout="3"]) .btn:active { transform: scale(.97); opacity: .85; }
+html:is([data-layout="2"],[data-layout="3"]) .btn.primary { background: linear-gradient(135deg, #8e8cff, #5e5ce6); box-shadow: 0 6px 18px rgba(94, 92, 230, .35); }
+
+/* ---------- Layout 2: Explorar — foto maior, título em 2 linhas, ícones de estado e ações por deslizar ---------- */
+/* a linha tem três camadas: a bandeja (.tgls.v, embaixo), a superfície que desliza (::after) e o conteúdo */
+html[data-layout="2"] [data-view="explore"] .list .row {
+  --l2-dx: 0px;
+  min-height: 90px; padding: 12px 14px; gap: 12px; align-items: center;
+  isolation: isolate; overflow: hidden; touch-action: pan-y; touch-action: pan-y pinch-zoom;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+html[data-layout="2"] [data-view="explore"] .list .row:active { background: transparent; }
+html[data-layout="2"] [data-view="explore"] .list .row::after {
+  content: ""; position: absolute; z-index: 1; inset: 0; background: var(--card);
+  transform: translateX(var(--l2-dx));
+  transition: transform .44s cubic-bezier(.2, .9, .25, 1.06), background-color .12s;
+}
+html[data-layout="2"] [data-view="explore"] .list .row:active::after { background: #262629; }
+html[data-layout="2"] [data-view="explore"] .list .row > :is(.thumb, .row-main) {
+  position: relative; z-index: 2; transform: translateX(var(--l2-dx));
+  transition: transform .44s cubic-bezier(.2, .9, .25, 1.06), opacity .2s ease;
+}
+/* aberta (parada): o pedaço do conteúdo que sobra fica mais apagado e a bandeja ganha destaque */
+html[data-layout="2"] [data-view="explore"] .list .row.l2-held > :is(.thumb, .row-main) { opacity: .5; }
+html[data-layout="2"] [data-view="explore"] .list .row.l2-drag::after,
+html[data-layout="2"] [data-view="explore"] .list .row.l2-drag > :is(.thumb, .row-main) { transition: none; will-change: transform; }
+html[data-layout="2"] [data-view="explore"] .list .row.l2-drag::after { background: var(--card); }
+html[data-layout="2"] [data-view="explore"] .list .row + .row::before { z-index: 3; left: 90px; }
+html[data-layout="2"] [data-view="explore"] .list .thumb { width: 64px; height: 64px; border-radius: 16px; }
+html[data-layout="2"] [data-view="explore"] .list .thumb.ph { font-size: 21px; }
+html[data-layout="2"] [data-view="explore"] .list .thumb.empty-ph .i { width: 24px; height: 24px; }
+/* conteúdo: título (até 2 linhas) com os ícones de estado ao lado; o resto embaixo, na largura toda */
+html[data-layout="2"] [data-view="explore"] .list .row-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; }
+html[data-layout="2"] [data-view="explore"] .list .row-main > * { grid-column: 1 / -1; min-width: 0; }
+html[data-layout="2"] [data-view="explore"] .list .row-title {
+  grid-column: 1; grid-row: 1; white-space: normal;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  font-size: 17px; line-height: 1.24;
+}
+html[data-layout="2"] [data-view="explore"] .list .row-sub { margin-top: 2px; }
+html[data-layout="2"] [data-view="explore"] .list .row-meta { margin-top: 6px; }
+html[data-layout="2"] [data-view="explore"] .list .l2-glyphs {
+  grid-column: 2; grid-row: 1; align-self: start; display: flex; align-items: center; gap: 4px;
+  margin: 3px 0 0 8px; pointer-events: none;
+}
+html[data-layout="2"] [data-view="explore"] .list .l2-g { width: 15px; height: 15px; stroke-width: 2.1; }
+html[data-layout="2"] .l2-g-star { color: var(--yellow); }
+html[data-layout="2"] .l2-g-like { color: var(--green); }
+html[data-layout="2"] .l2-g-dislike { color: #ff6961; }
+html[data-layout="2"] .l2-g-heart { color: #ff4f7b; }
+html[data-layout="2"] .l2-g-check { color: var(--green); }
+/* a bandeja (a coluna de botões de sempre, redesenhada): fica escondida embaixo e aparece ao deslizar */
+html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v {
+  position: absolute; z-index: 0; top: 0; bottom: 0; right: 0; width: 236px;
+  display: flex; flex-direction: row; align-items: stretch; gap: 6px;
+  margin: 0; padding: 9px 10px 9px 6px;
+  opacity: 0; pointer-events: none; transition: opacity .16s ease;
+}
+html[data-layout="2"] [data-view="explore"] .list .row.l2-open > .tgls.v { opacity: 1; pointer-events: auto; }
+html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl {
+  --l2-c: var(--text2); --l2-bg: var(--fill2);
+  flex: 1 1 0; min-width: 0; width: auto; height: auto;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  border-radius: 16px; color: var(--l2-c); background: var(--l2-bg);
+  font-size: 10.5px; font-weight: 650; letter-spacing: -.15px; white-space: nowrap;
+  transition: transform .12s, background-color .2s, color .2s;
+}
+html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl:active { transform: scale(.92); }
+html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl .i { width: 25px; height: 25px; }
+html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl::after { content: ""; line-height: 1; }
+html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl.star { --l2-c: var(--yellow); --l2-bg: rgba(255, 214, 10, .15); }
+html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl.star.on { --l2-c: #2a2100; --l2-bg: var(--yellow); }
+html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl.star::after { content: "Favorito"; }
+html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl.like { --l2-c: var(--green); --l2-bg: rgba(48, 209, 88, .15); }
+html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl.like.on.like { --l2-c: #fff; --l2-bg: #27a844; }
+html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl.like.on.dislike { --l2-c: #fff; --l2-bg: #e2463d; }
+html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl.like::after { content: "Gostei"; }
+html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl.like.on.dislike::after { content: "Não gostei"; letter-spacing: -.35px; }
+html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl.heart { --l2-c: #ff5c86; --l2-bg: rgba(255, 79, 123, .15); }
+html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl.heart.on { --l2-c: #fff; --l2-bg: #f23f6c; }
+html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl.heart::after { content: "Date"; }
+html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl.check { --l2-c: var(--green); --l2-bg: rgba(48, 209, 88, .15); }
+html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl.check.on { --l2-c: #fff; --l2-bg: #27a844; }
+html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl.check::after { content: "Visitado"; }
+html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl.check[data-act="event-done"]::after { content: "Feito"; }
+/* pelo teclado: um botão da bandeja com foco abre a linha */
+html[data-layout="2"] [data-view="explore"] .list .row:has(.tgl:focus-visible) > .tgls.v { opacity: 1; pointer-events: auto; }
+html[data-layout="2"] [data-view="explore"] .list .row:has(.tgl:focus-visible)::after,
+html[data-layout="2"] [data-view="explore"] .list .row:has(.tgl:focus-visible) > :is(.thumb, .row-main) { transform: translateX(-236px); }
+
+/* ---------- Agenda: vidro no topo, mesmo ⚙ das outras telas (alturas iguais às do Layout 1) ---------- */
+html:is([data-layout="2"],[data-layout="3"]) .ag-head { background: rgba(10, 10, 12, .8); border-bottom-color: rgba(84, 84, 88, .5); }
+/* mesma altura total da linha de cima (8px de folga); o ⚙ fica na mesma altura do ⚙ das outras telas */
+html:is([data-layout="2"],[data-layout="3"]) .ag-top { padding-top: 3px; padding-bottom: 5px; }
+html:is([data-layout="2"],[data-layout="3"]) .ag-month { font-size: 28px; font-weight: 800; letter-spacing: -.5px; line-height: 34px; }
+html:is([data-layout="2"],[data-layout="3"]) .pill { background: rgba(142, 140, 255, .14); transition: transform .15s, background-color .15s; }
+html:is([data-layout="2"],[data-layout="3"]) .pill:active { transform: scale(.94); }
+html:is([data-layout="2"],[data-layout="3"]) .wd.sel .wd-n { box-shadow: 0 3px 10px rgba(0, 0, 0, .35); }
+html:is([data-layout="2"],[data-layout="3"]) .wd.sel.today .wd-n { background: linear-gradient(135deg, #8e8cff, #5e5ce6); box-shadow: 0 4px 14px rgba(94, 92, 230, .45); }
+html:is([data-layout="2"],[data-layout="3"]) .tl-b { border-radius: 10px; }
+html:is([data-layout="2"],[data-layout="3"]) .tl-b.sel { box-shadow: 0 0 0 2px var(--kc), 0 12px 30px rgba(0, 0, 0, .6); }
+html:is([data-layout="2"],[data-layout="3"]) .tl-dlab { background: rgba(36, 36, 40, .92); border-color: rgba(235, 235, 245, .16); }
+html:is([data-layout="2"],[data-layout="3"]) .tl-more { border-radius: 18px; background: rgba(118, 118, 128, .18); }
+html:is([data-layout="2"],[data-layout="3"]) .tl-gap { border-radius: 20px; }
+html:is([data-layout="2"],[data-layout="3"]) .day-empty { border-radius: 16px; }
+html:is([data-layout="2"],[data-layout="3"]) .hint-card { border-radius: 20px; }
+html:is([data-layout="2"],[data-layout="3"]) .ag-undo {
+  left: calc(12px + var(--safe-l)); border-radius: 24px; background: rgba(28, 28, 30, .72);
+  border-color: rgba(255, 255, 255, .12); box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+}
+@media (min-width: 700px) { html:is([data-layout="2"],[data-layout="3"]) .ag-undo { left: calc(50% - 240px + 12px); } }
+
+/* ---------- botão + ---------- */
+html:is([data-layout="2"],[data-layout="3"]) .fab {
+  right: calc(16px + var(--safe-r)); width: 58px; height: 58px; border-radius: 29px;
+  background: linear-gradient(135deg, #8e8cff, #5e5ce6);
+  box-shadow: 0 12px 28px rgba(94, 92, 230, .45), 0 3px 10px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .28);
+  transition: transform .18s cubic-bezier(.2, .8, .2, 1);
+}
+html:is([data-layout="2"],[data-layout="3"]) .fab:active { transform: scale(.9); }
+@media (min-width: 700px) { html:is([data-layout="2"],[data-layout="3"]) .fab { right: calc(50% - 240px + 16px); } }
+
+/* ---------- Resumo, Histórico, To do, Notas, Compromissos: cartões ---------- */
+html:is([data-layout="2"],[data-layout="3"]) .sm-body { padding: 4px 16px 0; }
+html:is([data-layout="2"],[data-layout="3"]) .sm-body .card { border-radius: 20px; padding: 16px; margin-top: 14px; border: .5px solid rgba(255, 255, 255, .06); }
+html:is([data-layout="2"],[data-layout="3"]) .tbar, html:is([data-layout="2"],[data-layout="3"]) .tseg { border-radius: 7px; }
+html:is([data-layout="2"],[data-layout="3"]) .sm-cap { color: var(--text3); }
+html:is([data-layout="2"],[data-layout="3"]) .sm-empty { border-radius: 18px; }
+html:is([data-layout="2"],[data-layout="3"]) .mlist .mrow { padding: 13px 14px 13px 16px; }
+html:is([data-layout="2"],[data-layout="3"]) .stats { padding: 14px 16px 0; gap: 10px; }
+html:is([data-layout="2"],[data-layout="3"]) .stat { border-radius: 18px; padding: 14px 12px; }
+html:is([data-layout="2"],[data-layout="3"]) .tcat { margin: 0 16px 16px; }
+html:is([data-layout="2"],[data-layout="3"]) .tcat:first-child { margin-top: 14px; }
+html:is([data-layout="2"],[data-layout="3"]) .tcat-name { font-size: 21px; font-weight: 800; letter-spacing: -.3px; }
+html:is([data-layout="2"],[data-layout="3"]) .tcat-add { transition: transform .15s, background-color .15s; }
+html:is([data-layout="2"],[data-layout="3"]) .tcat-add:active { transform: scale(.9); }
+html:is([data-layout="2"],[data-layout="3"]) .tcat-empty.solo { border-radius: 18px; }
+html:is([data-layout="2"],[data-layout="3"]) .ncards { gap: 10px; }
+html:is([data-layout="2"],[data-layout="3"]) .ncards.flat { margin: 12px 16px; }
+html:is([data-layout="2"],[data-layout="3"]) .sec-h + .ncards { margin: 0 16px 6px; }
+html:is([data-layout="2"],[data-layout="3"]) .ncard {
+  padding: 14px 16px; border-radius: 18px; border: .5px solid rgba(255, 255, 255, .06);
+  transition: transform .15s ease, background-color .15s;
+}
+html:is([data-layout="2"],[data-layout="3"]) .ncard:active { transform: scale(.98); }
+html:is([data-layout="2"],[data-layout="3"]) .ncard-ph { width: 60px; height: 60px; border-radius: 13px; }
+html:is([data-layout="2"],[data-layout="3"]) .list-meta { padding: 12px 22px 0; color: var(--text3); }
+
+/* ---------- folhas, menus de ação, alertas e avisos ---------- */
+html:is([data-layout="2"],[data-layout="3"]) .sheet { border-radius: 22px 22px 0 0; box-shadow: 0 -14px 50px rgba(0, 0, 0, .6); }
+html:is([data-layout="2"],[data-layout="3"]) .sheet-grab span { width: 36px; height: 5px; border-radius: 3px; background: rgba(235, 235, 245, .3); }
+html:is([data-layout="2"],[data-layout="3"]) .sheet-title { font-weight: 700; letter-spacing: -.2px; }
+html:is([data-layout="2"],[data-layout="3"]) .sheet-btn { transition: opacity .15s; }
+html:is([data-layout="2"],[data-layout="3"]) .sheet-btn:active { opacity: .55; }
+html:is([data-layout="2"],[data-layout="3"]) .form-group { border-radius: 16px; }
+html:is([data-layout="2"],[data-layout="3"]) .combo-group > .combo:first-child .combo-cell { border-radius: 16px 16px 0 0; }
+html:is([data-layout="2"],[data-layout="3"]) .combo-group > .combo:last-child .combo-cell { border-radius: 0 0 16px 16px; }
+html:is([data-layout="2"],[data-layout="3"]) .place-sheet .sheet-body, html:is([data-layout="2"],[data-layout="3"]) .pd-bar { border-radius: 22px 22px 0 0; }
+html:is([data-layout="2"],[data-layout="3"]) .pd-strip, html:is([data-layout="2"],[data-layout="3"]) .pd-next,
+html:is([data-layout="2"],[data-layout="3"]) .pd-plan, html:is([data-layout="2"],[data-layout="3"]) .pd-tl { border-radius: 18px; }
+html:is([data-layout="2"],[data-layout="3"]) :is(.pd-kpi, .pv-stat, .pv-note, .pv-empty) { border-radius: 16px; }
+html:is([data-layout="2"],[data-layout="3"]) .as { left: 10px; right: 10px; bottom: calc(10px + var(--safe-b)); }
+html:is([data-layout="2"],[data-layout="3"]) .as-group { border-radius: 20px; background: rgba(40, 40, 43, .92); }
+html:is([data-layout="2"],[data-layout="3"]) .as-cancel { border-radius: 20px; background: #2c2c2e; }
+html:is([data-layout="2"],[data-layout="3"]) .alert { width: 284px; border-radius: 22px; background: rgba(40, 40, 43, .96); }
+html:is([data-layout="2"],[data-layout="3"]) .alert-btn { min-height: 46px; }
+html:is([data-layout="2"],[data-layout="3"]) #toast {
+  border-radius: 24px; background: rgba(44, 44, 46, .94); border: .5px solid rgba(255, 255, 255, .1);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .55);
+}
+
+/* ---------- transições: a tela que aparece surge suave (só opacidade e um leve subir do conteúdo) ---------- */
+@keyframes l2-view-in { from { opacity: .35; } to { opacity: 1; } }
+@keyframes l2-rise { from { transform: translateY(10px); } to { transform: none; } }
+html:is([data-layout="2"],[data-layout="3"]) .view.l2-enter { animation: l2-view-in .2s ease-out; }
+/* a Agenda fica de fora do "subir": a linha do tempo mede a própria posição na tela */
+html:is([data-layout="2"],[data-layout="3"]) .view.l2-enter:not(.agenda) :is(.list, .sm-body, [data-ref="extra"]) { animation: l2-rise .22s cubic-bezier(.2, .8, .2, 1); }
+@media (prefers-reduced-motion: reduce) {
+  html:is([data-layout="2"],[data-layout="3"]) .view.l2-enter,
+  html:is([data-layout="2"],[data-layout="3"]) .view.l2-enter :is(.list, .sm-body, [data-ref="extra"]) { animation: none; }
+}
