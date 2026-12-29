@@ -18,6 +18,7 @@ export const LAYOUTS_READY = true;
 
 const KEY = 'agentonator.layout';
 const BAD_KEY = 'agentonator.layout.failed'; // o layout que não conseguiu abrir (para não ficar em laço)
+const NOTICE_KEY = 'agentonator.layout.fellBack'; // o layout que falhou e fez o app voltar ao 1 (para avisar uma vez)
 const ids = new Set(LAYOUTS.map((l) => l.id));
 
 /** layout escolhido neste aparelho ('1' se nada foi escolhido ou se o valor for inválido) */
@@ -67,6 +68,7 @@ export function fallBackToClassic(err) {
     if (localStorage.getItem(BAD_KEY) === id) return false; // já tentou: não fica recarregando
     localStorage.setItem(BAD_KEY, id);
     localStorage.setItem(KEY, '1');
+    localStorage.setItem(NOTICE_KEY, id);
   } catch { return false; }
   location.reload();
   return true;
@@ -77,6 +79,15 @@ export function layoutOpened() {
   try {
     if (localStorage.getItem(BAD_KEY) === currentLayout()) localStorage.removeItem(BAD_KEY);
   } catch { /* sem localStorage: nada a limpar */ }
+}
+
+/** o app voltou sozinho para o Layout 1? devolve qual layout falhou (uma vez só, para avisar) ou null */
+export function takeFallbackNotice() {
+  try {
+    const v = localStorage.getItem(NOTICE_KEY);
+    if (v) localStorage.removeItem(NOTICE_KEY);
+    return v && ids.has(v) && v !== '1' ? v : null;
+  } catch { return null; }
 }
 
 export const isLayout = (id) => document.documentElement.dataset.layout === id;

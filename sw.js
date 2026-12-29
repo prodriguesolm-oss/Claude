@@ -1,6 +1,6 @@
 // Service worker: deixa o app funcionando offline e abrindo instantaneamente.
 // Estratégia: os arquivos do app vêm sempre do cache da versão instalada; versão nova = VERSION nova (instala tudo de uma vez).
-const VERSION = 'agentonator-v26';
+const VERSION = 'agentonator-v26.1';
 const ASSETS = [
   './',
   'index.html',

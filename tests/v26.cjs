@@ -19,7 +19,8 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   const ctx = await browser.newContext({ ...devices['iPhone 15'], deviceScaleFactor: 1, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', serviceWorkers: 'block' });
   const page = await ctx.newPage();
   const errors = [];
-  page.on('console', (m) => { if (m.type() === 'error' && !/falhou ao abrir/.test(m.text())) errors.push(m.text()); });
+  // (os erros do Layout 3 quebrado de propósito, mais abaixo, são esperados)
+  page.on('console', (m) => { if (m.type() === 'error' && !/falhou ao abrir|teste: Layout 3 quebrado/.test(m.text())) errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   let loads = 0;
   page.on('load', () => { loads++; });
@@ -141,6 +142,19 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   assert(await page.evaluate(() => [localStorage.getItem('agentonator.layout'), localStorage.getItem('agentonator.layout.failed')]).then((a) => J(a) === J(['1', '3'])), 'anota que o 3 falhou e grava o 1');
   assert(await dataSnap() === D0 && J(await dbCounts()) === J(C0), 'com todos os dados');
   assert(await page.locator('.tabbar .tab[data-tab=agenda]').count() === 1 && /Almoço com a Ana/.test(await page.locator('[data-view=agenda]').innerText()), 'e o app funciona normalmente (a Agenda mostra o dia)');
+  const notice = (await page.locator('#toast').innerText().catch(() => '')).replace(/\s+/g, ' ');
+  assert(/O Layout 3 não conseguiu abrir neste iPhone/.test(notice) && /Seus dados estão intactos/.test(notice), `avisa uma vez o que houve (${J(notice)})`);
+  await page.reload({ waitUntil: 'networkidle' }); await wait(800);
+  assert(!/não conseguiu abrir/.test(await page.locator('#toast.show').innerText().catch(() => '')), 'o aviso não se repete');
+  // aberto de novo à força (?layout=3) ainda quebrado: em vez de recarregar sem parar, diz que foi o layout (não os dados)
+  await page.goto(withL('3'), { waitUntil: 'load' }); await wait(1500);
+  const fat = (await page.locator('#app').innerText()).replace(/\s+/g, ' ');
+  assert(/O Layout 3 não conseguiu abrir/.test(fat) && /Seus dados estão intactos/.test(fat) && !/Não foi possível abrir seus dados/.test(fat), `falhou de novo: diz que foi o layout, e que os dados estão bem (${J(fat.slice(0, 120))})`);
+  const l1 = loads;
+  await page.locator('#app [data-act=layout1]').click();
+  for (let i = 0; i < 50 && loads === l1; i++) await wait(100);
+  await page.waitForLoadState('load'); await wait(900);
+  assert(await layout() === '1' && await dataSnap() === D0, '"Voltar ao Layout 1" volta, com os dados');
   await page.unroute('**/js/layout3.js');
   await page.reload({ waitUntil: 'networkidle' }); await wait(600);
   await openSettings();

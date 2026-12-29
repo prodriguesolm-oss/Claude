@@ -222,6 +222,8 @@ html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v {
 }
 html[data-layout="2"] [data-view="explore"] .list .row.l2-open > .tgls.v { opacity: 1; pointer-events: auto; }
 html[data-layout="2"] [data-view="explore"] .list .row.l2-open.l2-peek > .tgls.v { pointer-events: none; } /* a espiada da dica */
+/* a bandeja só aceita toques quando um deslize a deixou aberta (l2-held): nem na espiada, nem enquanto ela fecha */
+html[data-layout="2"] [data-view="explore"] .list .row.l2-open:not(.l2-held) > .tgls.v { pointer-events: none; }
 html[data-layout="2"] [data-view="explore"] .list .row > .tgls.v .tgl {
   --l2-c: var(--text2); --l2-bg: var(--fill2);
   flex: 1 1 0; min-width: 0; width: auto; height: auto;

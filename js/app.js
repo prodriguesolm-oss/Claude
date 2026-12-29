@@ -1,14 +1,14 @@
 // Ponto de entrada: monta a estrutura, abas, inicia o armazenamento e a varredura periódica.
 import { init, subscribe, runSweep } from './store.js';
 import { scheduleSync } from './push.js';
-import { html, ic, setHTML, overlayCount, alertDialog } from './ui.js';
+import { html, ic, setHTML, overlayCount, alertDialog, toast } from './ui.js';
 import { createAgendaView } from './views/agenda.js';
 import { createCommitmentsView, createHistoryView } from './views/lists.js';
 import { createExploreView } from './views/explore.js';
 import { createSummaryView } from './views/summary.js';
 import { createTasksView } from './views/tasks.js';
 import { createNotesView } from './views/notes.js';
-import { applyLayout, fallBackToClassic, setLayout, layoutOpened } from './layout.js';
+import { applyLayout, fallBackToClassic, setLayout, layoutOpened, takeFallbackNotice } from './layout.js';
 import { createTodayView } from './views/today.js';
 import { createYouView } from './views/you.js';
 import { openCapture } from './capture.js';
@@ -150,10 +150,18 @@ function trackVisualViewport() {
   apply();
 }
 
-function fatal(err) {
+function fatal(err, { layout = false } = {}) {
   console.error(err);
   const app = document.getElementById('app');
-  setHTML(app, html`<div class="fatal">
+  // layout = foi o Layout 2/3 que não abriu (os dados estão bem): diz isso, e o caminho é voltar ao Layout 1
+  setHTML(app, layout && LAYOUT !== '1' ? html`<div class="fatal">
+    <div class="empty-ic">${ic('alert', 'i xl')}</div>
+    <h2>O Layout ${LAYOUT} não conseguiu abrir</h2>
+    <p>${err?.message || String(err)}</p>
+    <p class="muted">Seus dados estão intactos: só este jeito de ver falhou neste iPhone.</p>
+    <button type="button" class="btn primary" data-act="layout1">Voltar ao Layout 1</button>
+    <button type="button" class="btn plain" onclick="location.reload()">Tentar novamente</button>
+  </div>` : html`<div class="fatal">
     <div class="empty-ic">${ic('alert', 'i xl')}</div>
     <h2>Não foi possível abrir seus dados</h2>
     <p>${err?.message || String(err)}</p>
@@ -212,7 +220,7 @@ async function boot() {
   }
   if (LAYOUT === '1') shell();
   else {
-    try { shell(); } catch (err) { if (fallBackToClassic(err)) return; throw err; }
+    try { shell(); } catch (err) { if (fallBackToClassic(err)) return; fatal(err, { layout: true }); return; }
   }
   trackVisualViewport();
   try {
@@ -224,15 +232,19 @@ async function boot() {
   document.documentElement.classList.add('ready');
   subscribe(onStoreChange);
   subscribe(() => scheduleSync()); // qualquer mudança -> atualiza os avisos no servidor
-  if (LAYOUT === '1') show('agenda');
-  else {
+  if (LAYOUT === '1') {
+    show('agenda');
+    // voltou sozinho para cá porque um layout novo não abriu: avisa uma vez (os dados estão bem)
+    const failed = takeFallbackNotice();
+    if (failed) toast(`O Layout ${failed} não conseguiu abrir neste iPhone e o app voltou para o Layout 1. Seus dados estão intactos.`, { icon: 'alert', ms: 7000 });
+  } else {
     // rede de segurança: se o layout novo não abrir, volta sozinho para o Layout 1
     try {
       initLayout2({ show, current: () => current, layout: LAYOUT }); // visual moderno (Layouts 2 e 3)
       if (LAYOUT === '3') initLayout3({ show, current: () => current });
       show(LAYOUT === '3' ? 'today' : 'agenda');
       layoutOpened(); // abriu bem: uma falha antiga deste layout não vale mais
-    } catch (err) { if (fallBackToClassic(err)) return; fatal(err); return; }
+    } catch (err) { if (fallBackToClassic(err)) return; fatal(err, { layout: true }); return; }
   }
   scheduleSync(800);
 
