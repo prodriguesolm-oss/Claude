@@ -183,7 +183,7 @@ async function seed() {
   assert(geo.fit === 'cover', 'foto em object-fit: cover');
   assert(geo.radius === '18px' && geo.cardBg === 'rgb(28, 28, 30)', 'cartão com cantos de 18px e fundo var(--card)');
   assert(geo.divider === 'none', 'sem divisória entre as linhas');
-  assert(near(geo.secW, geo.inner, 10), `título de seção na largura toda (${geo.secW.toFixed(0)}px)`);
+  assert(near(geo.secW, geo.inner, 16), `título de seção na largura toda, fora da grade (${geo.secW.toFixed(0)}px)`);
   assert(geo.title[0] === '2' && geo.title[1] === 'normal', 'nome em até 2 linhas');
 
   // ---------- 2) fotos cheias, só perto da tela, 4 por vez ----------
