@@ -50,23 +50,22 @@ html[data-layout="3"] .tabbar .tab-capture:active {
 
 /* ---------- "‹ Você": volta das telas que abrem dentro de Você ---------- */
 html[data-layout="3"] .l3-back {
-  position: fixed; z-index: 19; /* acima das listas e abaixo do cabeçalho (um menu de filtro aberto fica por cima dele) */
-  left: calc(12px + var(--safe-l)); bottom: calc(var(--tab-h) + var(--tab-pb) + 24px); /* alinhado com o + das telas, do outro lado */
-  display: inline-flex; align-items: center; gap: 1px; height: 44px; padding: 0 18px 0 10px;
-  border: .5px solid rgba(255, 255, 255, .12); border-radius: 22px;
-  background: rgba(28, 28, 30, .72); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .45), 0 1px 3px rgba(0, 0, 0, .35);
-  color: var(--accent); font-size: 16px; font-weight: 600; letter-spacing: -.2px;
-  transition: transform .18s ease-out, background-color .18s ease-out;
+  /* na linha de cima do cabeçalho, onde o iPhone põe o "voltar": não cobre a lista nem o + da tela */
+  position: fixed; z-index: 25; /* acima do cabeçalho (20); abaixo do + das telas (30), da barra (40) e das folhas (100) */
+  left: calc(4px + var(--safe-l)); top: var(--safe-t); /* = a linha do ⚙ (o cabeçalho da pele moderna começa no safe-area) */
+  display: inline-flex; align-items: center; gap: 0; height: 44px; padding: 0 14px 0 6px;
+  border: 0; background: none;
+  color: var(--accent); font-size: 17px; font-weight: 500; letter-spacing: -.2px;
+  transition: opacity .15s ease-out;
   animation: l3-back-in .24s ease-out backwards;
 }
-html[data-layout="3"] .l3-back .i { width: 20px; height: 20px; stroke-width: 2.5; }
-html[data-layout="3"] .l3-back:active { transform: scale(.95); background: rgba(58, 58, 60, .85); }
-@keyframes l3-back-in { from { opacity: 0; transform: translateX(-12px); } }
+html[data-layout="3"] .l3-back .i { width: 22px; height: 22px; stroke-width: 2.6; }
+html[data-layout="3"] .l3-back:active { opacity: .4; }
+@keyframes l3-back-in { from { opacity: 0; transform: translateX(-10px); } }
 
 @media (min-width: 700px) {
   html[data-layout="3"] .tabbar { max-width: 456px; margin: 0 auto; }
-  html[data-layout="3"] .l3-back { left: calc(50% - 240px + 12px); }
+  html[data-layout="3"] .l3-back { left: calc(50% - 240px + 4px); }
 }
 
 /* ---------- tela Você ---------- */

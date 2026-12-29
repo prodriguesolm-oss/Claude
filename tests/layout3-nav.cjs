@@ -172,10 +172,14 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   const search = hub.locator('header.vh button.icon-btn[data-act=search]');
   assert(await search.count() === 1 && await search.getAttribute('aria-label') === 'Buscar', 'busca no topo (lupa, "Buscar")');
   const txt = async (sel) => (await hub.locator(sel).innerText()).replace(/\s+/g, ' ').trim();
+  let heroTxt = '';
   assert(await txt('.yh-glance') === '8 locais 6 visitas 2 notas', `em números: ${await txt('.yh-glance')}`);
-  assert(await txt('[data-you=summary] .yh-hero-v') === '4h30 em 2 programas nesta semana', `Resumo: ${await txt('[data-you=summary] .yh-hero-v')} (segunda 2h30 + hoje 2h)`);
+  // o cartão usa o mesmo período com que a tela Resumo abre (últimos 7 dias): qua 23 → ter 29
+  heroTxt = await txt('[data-you=summary] .yh-hero-v');
+  assert(/^\S+ em \d+ programas? últimos 7 dias$/.test(heroTxt), `Resumo: ${heroTxt}`);
   const bars = await hub.locator('[data-you=summary] .yh-bar').evaluateAll((bs) => bs.map((b) => ({ d: b.querySelector('small').textContent, h: b.querySelector('i').style.height, today: b.classList.contains('today'), future: b.classList.contains('future') })));
-  assert(J(bars.map((b) => b.d)) === J(['S', 'T', 'Q', 'Q', 'S', 'S', 'D']) && bars[0].h === '100%' && bars[1].h === '80%' && bars.slice(2).every((b) => b.h === '0%' && b.future) && bars[1].today, 'barrinhas de segunda a domingo: seg cheia, ter 80%, o resto por vir');
+  assert(J(bars.map((b) => b.d)) === J(['Q', 'Q', 'S', 'S', 'D', 'S', 'T']) && bars[6].today && bars.every((b) => !b.future) && bars.some((b) => b.h === '100%') && bars[4].h !== '0%' && bars[5].h !== '0%' && bars[6].h !== '0%',
+    `barrinhas dos últimos 7 dias, hoje por último (${bars.map((b) => b.d + ':' + b.h).join(' ')})`);
   assert(await txt('[data-you=tasks] .yh-stats') === '4 pendentes' && await txt('[data-you=tasks] .yh-detail') === '1 vence hoje', 'To do: 4 pendentes · 1 vence hoje');
   assert(await txt('[data-you=notes] .yh-stats') === '2 notas' && await txt('[data-you=notes] .yh-detail') === 'última ontem', 'Notas: 2 notas · última ontem');
   assert(await txt('[data-you=history] .yh-stats') === '5 locais 1 evento' && await txt('[data-you=history] .yh-detail') === 'último: Parque Lage, hoje', 'Histórico: 5 locais · 1 evento · último: Parque Lage, hoje');
@@ -196,7 +200,10 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
     commitments: async () => { const t = await viewText('[data-view=commitments] .vh-count'); return t != null ? t === '3 compromissos' : (await S((st) => st.commitments.filter((c) => !c.ended).length)) === 3; },
     history: async () => { const t = await page.evaluate(() => [...document.querySelectorAll('[data-view=history] .stats .stat b')].map((b) => b.textContent)); return t.length ? J(t) === J(['5', '1', '6']) : (await S((st) => [st.places.filter((p) => p.visited).length, st.history.filter((h) => h.kind === 'event').length])).join() === '5,1'; },
     notes: async () => { const n = await page.locator('[data-view=notes] .ncard').count(); return n ? n === 2 : (await S((st) => st.notes.length)) === 2; },
-    summary: async () => /Resumo/.test(await viewText('[data-view=summary] h1') || ''),
+    summary: async () => {
+      const k = (await viewText('[data-view=summary] .sm-total[data-kpi=programas]') || '').replace(/\s+/g, ' ').trim(); // "7h30 · 3 programas"
+      return /Resumo/.test(await viewText('[data-view=summary] h1') || '') && !!k && heroTxt === `${k.replace(' · ', ' em ')} últimos 7 dias`;
+    },
   };
   for (const id of ['summary', 'tasks', 'notes', 'history', 'commitments']) {
     await hub.locator(`[data-you=${id}]`).click(); await wait(550);
@@ -205,9 +212,11 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
     assert(await crossCheck[id](), `${id}: o número do cartão bate com a tela`);
     if (id === 'tasks') {
       const back = await rect('.l3-back');
-      const f = await rect('[data-view=tasks] .fab');
-      const nb = await rect('.tabbar');
-      assert(back.l >= 8 && back.h >= 44 && back.b <= nb.t - 8 && f && !overlap(back, f), '"‹ Você" embaixo à esquerda, acima da barra, sem encostar no + da tela');
+      const nav = await rect('[data-view=tasks] header.vh .l2-nav');
+      const gear = await rect('[data-view=tasks] header.vh .l2-gear');
+      const h1 = await rect('[data-view=tasks] header.vh h1');
+      assert(back.l >= 0 && back.h >= 44 && nav && Math.abs(back.t - nav.t) <= 1 && back.b <= nav.b + 1 && !overlap(back, gear) && !overlap(back, h1),
+        '"‹ Você" em cima à esquerda, na linha do ⚙ (como o voltar do iPhone), sem cobrir o título nem a lista');
       await shot('3-todo-voltar');
     }
     if (id === 'notes') await page.click('.tabbar .tab[data-tab=you]'); // volta pela aba
@@ -268,15 +277,11 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   await top().locator('[data-sheet=right]').click(); await wait(900);
   const an = await S((st) => st.notes.filter((n) => (n.audioIds || []).length).map((n) => ({ title: n.title, body: n.body, cat: n.catId, n: n.audioIds.length, dur: n.audioDurs[n.audioIds[0]] })));
   assert(an.length === 1 && an[0].n === 1 && an[0].dur > 1000 && an[0].title === '' && an[0].body === '' && an[0].cat === null, `nota de áudio salva em Notas (1 áudio de ${(an[0]?.dur / 1000).toFixed(1)} s, sem título)`);
-  const toastTxt = await page.locator('#toast.show').innerText().catch(() => '');
-  assert(/Nota de áudio salva em Notas/.test(toastTxt), `aviso explica onde ficou: "${toastTxt.replace(/\s+/g, ' ')}"`);
-  const tr = await rect('#toast');
-  const nb2 = await rect('.tabbar');
-  assert(tr.b <= nb2.t - 8, 'o aviso aparece acima da barra');
+  assert(!(await page.locator('#toast.show').count()), 'sem aviso de mudança (a pessoa pediu para não ter)');
+  assert(await titleIs('Nota') && await top().locator('.aud').count() === 1, 'a nota nova abre na hora, com o áudio (dá para dar título ou só fechar)');
   await shot('5-audio-salvo');
-  await page.locator('#toast .toast-act').click(); await wait(600);
-  assert(await titleIs('Nota') && await top().locator('.aud').count() === 1, '"Abrir" no aviso abre a nota com o áudio');
   await closeTop();
+  assert(await openSheets() === 0, 'fechar a nota não deixa nada aberto');
   assert(await txt('[data-you=notes] .yh-stats') === '3 notas' && await txt('.yh-glance') === '8 locais 6 visitas 3 notas', 'Você já conta a nota nova');
   // o + continua ali em qualquer aba
   for (const tab of ['today', 'agenda', 'explore']) {

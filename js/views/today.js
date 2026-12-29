@@ -248,6 +248,9 @@ export function createTodayView({ show } = {}) {
   // as tarefas têm a trava de cada uma (dá para marcar duas seguidas, rápido)
   const LOCKED = new Set(['finish', 'goto-other', 'gap']);
   let busy = false;
+  // o que acabou de ser criado por um toque aqui (o "Ir para…"): pisca no lugar onde aparece, sem aviso de mudança
+  let flashKey = null;
+  let flashUntil = 0;
   const checking = new Set();
 
   const head = (title, link = null, extra = '', cap = '') => html`<div class="td-h"><h2>${title}${extra}</h2>${link ? html`<button type="button" class="td-link" data-act="${link[0]}">${link[1]}</button>` : cap ? html`<span class="td-cap">${cap}</span>` : ''}</div>`;
@@ -483,6 +486,14 @@ export function createTodayView({ show } = {}) {
     }
     lastMinute = Math.floor(now / MIN);
     stale = false;
+    flashNew();
+  }
+
+  /** destaca (por 1,6 s) os cartões/linhas do item recém-criado: em "A seguir" e em "Hoje na agenda" */
+  function flashNew() {
+    if (!flashKey || !root) return;
+    if (Date.now() > flashUntil) { flashKey = null; return; }
+    root.querySelectorAll('[data-key]').forEach((x) => { if (x.dataset.key === flashKey) x.classList.add('td-flash'); });
   }
 
   // ---------- ações (sempre por um toque seu) ----------
@@ -501,7 +512,9 @@ export function createTodayView({ show } = {}) {
     const saved = await createGotoItem(id, { start: roundUp(Date.now(), 5) }); // pergunta se bater com outro horário
     if (!saved) return;
     haptic();
-    toast(`“${saved.title}” na agenda · ${fmtRange(saved.start, saved.end)}`, { icon: 'calendar', ms: 3200 });
+    flashKey = `item:${saved.id}`; // aparece em "A seguir" e em "Hoje na agenda" e pisca ali (sem aviso: há ↶ na Agenda)
+    flashUntil = Date.now() + 1600;
+    flashNew();
   }
 
   async function checkTask(id, btn) {

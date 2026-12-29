@@ -2,7 +2,7 @@
 // Cada opção fecha esta folha e abre o caminho de sempre (os mesmos formulários das outras telas),
 // então nada muda no jeito de gravar: é só um atalho para o que já existe.
 import { state, saveNote } from './store.js';
-import { openSheet, toast, alertDialog, html, ic, raw } from './ui.js';
+import { openSheet, alertDialog, html, ic, raw } from './ui.js';
 import { addInSlot } from './reorg.js';
 import { openPlaceForm } from './forms.js';
 import { openCatManager } from './cats.js';
@@ -25,12 +25,15 @@ async function addTask() {
   return openTaskForm({});
 }
 
-/** grava pelo microfone e guarda como uma nota nova (sem título; dá para escrever depois em Notas) */
+/**
+ * grava pelo microfone e guarda como uma nota nova (sem título). Em seguida a nota abre, com o áudio:
+ * dá para pôr título/categoria ou só fechar — e fica claro onde ela foi parar, sem aviso de mudança.
+ */
 async function addAudioNote() {
   const clip = await recordAudio({ title: 'Nota de áudio' });
   if (!clip) return undefined;
   const note = await saveNote({ title: '', body: '', catId: null }, { addAudios: [clip] });
-  toast('Nota de áudio salva em Notas', { icon: 'mic', action: { label: 'Abrir', onClick: () => openNoteEditor({ id: note.id }) } });
+  openNoteEditor({ id: note.id });
   return note;
 }
 

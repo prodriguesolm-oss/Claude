@@ -6,11 +6,11 @@ import { state } from '../store.js';
 import { html, ic, setHTML, alertDialog } from '../ui.js';
 import { openSearch } from '../search.js';
 import { openSettings, doExport } from '../sheets.js';
-import { summarize, mergeAcc, fmtHours, CAT_IDS } from '../summary.js';
+import { summarize, mergeAcc, fmtHours, CAT_IDS, periodRange } from '../summary.js';
 import { isTopTask, effectiveDue, daysToDue } from '../tasks.js';
 import { commitmentOccs, inHistory } from '../schedule.js';
 import { allPlaceVisitStats, agoLabel } from '../places.js';
-import { DAY, startOfDay, startOfWeek, addDays, dateKey, dayLabel, fmtHM, fmtDateShort, WD_LETTER } from '../time.js';
+import { DAY, startOfDay, addDays, dateKey, dayLabel, fmtHM, fmtDateShort, WD_LETTER } from '../time.js';
 import { haptic } from '../util.js';
 
 const HUB = ['summary', 'tasks', 'notes', 'history', 'commitments']; // telas que abrem daqui
@@ -27,9 +27,9 @@ const whenShort = (t, now) => {
 
 // ---------- os números (baratos: só contas em memória) ----------
 
-/** horas em programas (locais e eventos) nesta semana, de segunda a hoje, e por dia */
+/** horas em programas (locais e eventos) nos últimos 7 dias — o mesmo período com que a tela Resumo abre — e por dia */
 function weekPrograms(now) {
-  const from = startOfWeek(now, 1);
+  const { from } = periodRange('7d', now);
   const cur = summarize(state, from, now, now);
   const acc = mergeAcc([...CAT_IDS, 'none'].map((c) => cur.get(`cat:${c}`)));
   const days = Array.from({ length: 7 }, (_, i) => {
@@ -123,10 +123,10 @@ function heroTile(w) {
   const value = w.ms < 60_000 ? '0h' : fmtHours(w.ms);
   const max = Math.max(...w.days.map((d) => d.ms), 60 * 60_000); // 1h no mínimo: pouca coisa não enche a barra
   const what = w.count ? `em ${n1(w.count, 'programa', 'programas')}` : 'em programas';
-  return html`<button type="button" class="yh-tile yh-hero yk-summary" data-you="summary" aria-label="Resumo: ${value} ${what} nesta semana">
+  return html`<button type="button" class="yh-tile yh-hero yk-summary" data-you="summary" aria-label="Resumo: ${value} ${what} nos últimos 7 dias">
     <span class="yh-head">${ic('chart', 'i')}<span class="yh-name">Resumo</span></span>
     <span class="yh-hero-body">
-      <span class="yh-hero-v"><b>${value}</b><small>${what}</small><span class="yh-detail">nesta semana</span></span>
+      <span class="yh-hero-v"><b>${value}</b><small>${what}</small><span class="yh-detail">últimos 7 dias</span></span>
       <span class="yh-bars" aria-hidden="true">${w.days.map((d) => {
         const h = d.ms ? Math.max(8, Math.round((d.ms / max) * 100)) : 0;
         return html`<span class="yh-bar ${d.today ? 'today' : ''} ${d.future ? 'future' : ''}"><span class="yh-bar-t"><i style="height:${h}%"></i></span><small>${WD_LETTER[new Date(d.d).getDay()]}</small></span>`;

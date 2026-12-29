@@ -216,7 +216,9 @@ const NOW = T0 + (14 * 60 + 20) * MIN; // 14:20
   const st = await roundUp5(tTap);
   assert(await S((s) => s.items.length) === before + 1, 'um item novo');
   assert(it.title === 'Ir para Leblon' && it.note === 'Deslocamento' && it.start === st && it.end === it.start + 30 * MIN, `"Ir para Leblon" a partir de agora (arredondado em 5 min), 30 min: ${await hm(it.start)}`);
-  assert(msg === `“Ir para Leblon” na agenda · ${await hm(it.start)}–${await hm(it.end)}`, `aviso explica onde e quando: ${J(msg)}`);
+  assert(msg === '', `sem aviso de mudança (a pessoa pediu para não ter): ${J(msg)}`);
+  const flashed = await page.evaluate((k) => [...document.querySelectorAll('[data-view=today] [data-key]')].filter((x) => x.dataset.key === k).map((x) => x.classList.contains('td-flash')), `item:${it.id}`);
+  assert(flashed.length >= 1 && flashed.every(Boolean), `o item novo pisca onde aparece (${flashed.length} lugar${flashed.length === 1 ? '' : 'es'})`);
   assert(/Ir para Leblon/.test(await text(sec('day'))), 'aparece em "Hoje na agenda"');
   // de novo no mesmo horário: agora bate com o "Ir para Leblon" -> pergunta; Cancelar não cria nada
   await sec('goto').locator('.td-chip[data-goto]', { hasText: 'Centro' }).click();
@@ -231,7 +233,7 @@ const NOW = T0 + (14 * 60 + 20) * MIN; // 14:20
   it = await S((s, a) => s.items.filter((i) => i.goto === a.ce).sort((x, y) => y.createdAt - x.createdAt)[0], { ce: ids.ce });
   assert(it.start >= T0 + 14 * 60 * MIN && it.title === 'Ir para Centro', '"Manter sobreposto" cria o "Ir para Centro"');
   msg = await toastText();
-  assert(/^“Ir para Centro” na agenda · /.test(msg), `aviso do segundo: ${J(msg)}`);
+  assert(msg === '', `o segundo também sem aviso de mudança: ${J(msg)}`);
   console.log('Outra região…');
   await sec('goto').locator('[data-act=goto-other]').click(); await wait(600);
   assert(await page.locator('.sheet-wrap.open .goto-sheet').count() === 1, 'abre a escolha de região ("Ir para…")');
