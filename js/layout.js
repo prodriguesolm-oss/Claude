@@ -14,7 +14,7 @@ export const LAYOUTS = [
 
 // enquanto os layouts 2 e 3 estão em construção, o grupo "Aparência" fica escondido nos Ajustes
 // (dá para testar com ?layout=2 ou ?layout=3 no endereço). Vira true quando estiverem prontos.
-export const LAYOUTS_READY = false;
+export const LAYOUTS_READY = true;
 
 const KEY = 'agentonator.layout';
 const BAD_KEY = 'agentonator.layout.failed'; // o layout que não conseguiu abrir (para não ficar em laço)
@@ -23,8 +23,14 @@ const ids = new Set(LAYOUTS.map((l) => l.id));
 /** layout escolhido neste aparelho ('1' se nada foi escolhido ou se o valor for inválido) */
 export function currentLayout() {
   try {
-    const q = new URLSearchParams(location.search).get('layout'); // saída de emergência: ?layout=1
-    if (q && ids.has(q)) localStorage.setItem(KEY, q);
+    const u = new URL(location.href);
+    const q = u.searchParams.get('layout'); // saída de emergência: ?layout=1
+    if (q != null) {
+      if (ids.has(q)) localStorage.setItem(KEY, q);
+      // já ficou gravado: tira do endereço, senão o "recarregar" de uma troca nos Ajustes voltaria para ele
+      u.searchParams.delete('layout');
+      try { history.replaceState(history.state, '', `${u.pathname}${u.search}${u.hash}`); } catch { /* sem history: segue */ }
+    }
     const v = localStorage.getItem(KEY);
     return v && ids.has(v) ? v : '1';
   } catch {
@@ -64,6 +70,13 @@ export function fallBackToClassic(err) {
   } catch { return false; }
   location.reload();
   return true;
+}
+
+/** o layout 2/3 abriu bem: esquece uma falha antiga dele (se um dia falhar de novo, a volta para o 1 vale outra vez) */
+export function layoutOpened() {
+  try {
+    if (localStorage.getItem(BAD_KEY) === currentLayout()) localStorage.removeItem(BAD_KEY);
+  } catch { /* sem localStorage: nada a limpar */ }
 }
 
 export const isLayout = (id) => document.documentElement.dataset.layout === id;

@@ -50,6 +50,17 @@ export const CAPTURE_OPTIONS = [
 ];
 
 let sheetOpen = false;
+const TAP_GUARD_MS = 350; // um toque duplo no + não "cai" na opção que surge embaixo do dedo
+
+/**
+ * O + próprio da tela aberta (Agenda, Explorar, Compromissos, To do, Notas). No Layout 3 ele fica escondido —
+ * um + só, o do meio — e a ação dele vira a 1ª opção desta folha ("nesta tela"): é o mesmo botão, só que daqui.
+ */
+function screenAdd() {
+  const view = document.querySelector('#views > .view:not([hidden])');
+  const fab = view && [...view.querySelectorAll('.fab')].find((f) => !f.closest('[hidden]'));
+  return fab ? { fab, label: fab.getAttribute('aria-label') || 'Adicionar' } : null;
+}
 // o iPhone só mostra o efeito de toque (:active) onde há um ouvinte de toque; este não faz nada além disso
 const TOUCH_FEEDBACK = () => {};
 
@@ -61,6 +72,8 @@ export function openCapture() {
   if (sheetOpen) return Promise.resolve(undefined);
   sheetOpen = true;
   document.addEventListener('touchstart', TOUCH_FEEDBACK, { passive: true }); // (repetir não acumula: é o mesmo ouvinte)
+  const openedAt = performance.now();
+  const here = screenAdd();
   let pick = null;
   let ctl;
   try {
@@ -68,7 +81,9 @@ export function openCapture() {
       title: 'Adicionar',
       left: 'Fechar',
       className: 'capture-sheet',
-      body: html`<div class="cap-grid">${CAPTURE_OPTIONS.map((o, i) => html`<button type="button" class="cap-tile ck-${o.tone}" data-cap="${o.id}" style="--i:${i}" aria-label="${o.label} (${o.hint})">
+      body: html`${here ? html`<button type="button" class="cap-here" data-cap="here" aria-label="${here.label} (nesta tela)">
+          <span class="cap-ic">${ic('plus', 'i')}</span><span class="cap-here-t"><span class="cap-l">${here.label}</span><span class="cap-h">nesta tela</span></span>${ic('chevR', 'i sm muted')}</button>` : ''}
+        <div class="cap-grid">${CAPTURE_OPTIONS.map((o, i) => html`<button type="button" class="cap-tile ck-${o.tone}" data-cap="${o.id}" style="--i:${i}" aria-label="${o.label} (${o.hint})">
         <span class="cap-ic">${o.svg ? raw(o.svg) : ic(o.icon, 'i')}</span>
         <span class="cap-l">${o.label}</span>
         <span class="cap-h">${o.hint}</span>
@@ -81,7 +96,8 @@ export function openCapture() {
   ctl.body.addEventListener('click', (e) => {
     const b = e.target.closest('[data-cap]');
     if (!b || pick) return;
-    pick = CAPTURE_OPTIONS.find((o) => o.id === b.dataset.cap) || null;
+    if (performance.now() - openedAt < TAP_GUARD_MS) return; // o 2º toque de um toque duplo no +
+    pick = b.dataset.cap === 'here' && here ? { id: 'here', run: () => here.fab.click() } : CAPTURE_OPTIONS.find((o) => o.id === b.dataset.cap) || null;
     if (!pick) return;
     haptic();
     ctl.close();

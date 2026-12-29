@@ -1,6 +1,6 @@
 // Service worker: deixa o app funcionando offline e abrindo instantaneamente.
-// Estratégia: responde do cache e atualiza em segundo plano (stale-while-revalidate).
-const VERSION = 'agentonator-v25';
+// Estratégia: os arquivos do app vêm sempre do cache da versão instalada; versão nova = VERSION nova (instala tudo de uma vez).
+const VERSION = 'agentonator-v26';
 const ASSETS = [
   './',
   'index.html',
@@ -75,35 +75,47 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Arquivos do app (ASSETS): sempre os da versão instalada (do cache desta VERSION), sem revalidar em segundo
+// plano. Assim nunca se misturam arquivos de versões diferentes (um app.js novo com um módulo velho, ou um módulo
+// novo que ainda não foi baixado). Uma versão nova chega inteira: o 'install' do service worker novo baixa tudo
+// (cache: 'reload'), só então assume, e o app recarrega sozinho (app.js → setupUpdates).
+const SCOPE = new URL('./', self.location).href;
+const PRECACHE = new Set(ASSETS.map((u) => new URL(u, SCOPE).href));
+const MATCH = { ignoreVary: true };
+const offline = () => new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  const key = url.origin + url.pathname; // sem ?parâmetros (ex.: ?layout=1)
+  const nav = req.mode === 'navigate';
 
-  // revalida com o servidor (ignora o cache HTTP); navegação precisa de um Request novo
-  const netReq = req.mode === 'navigate' ? new Request(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : new Request(req, { cache: 'no-cache' });
-  const network = fetch(netReq)
-    .then(async (res) => {
-      if (res && res.ok) {
-        const cache = await caches.open(VERSION);
-        await cache.put(req, res.clone());
-      }
-      return res;
-    })
-    .catch(() => null);
-  event.waitUntil(network.then(() => undefined));
+  if (nav || PRECACHE.has(key)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(VERSION);
+      const hit = (await cache.match(key, MATCH)) || (nav ? (await cache.match(SCOPE, MATCH)) || (await cache.match(`${SCOPE}index.html`, MATCH)) : null);
+      if (hit) return hit;
+      // ainda não está no cache (1ª visita, antes de o install terminar): da rede
+      try {
+        const res = await fetch(nav ? new Request(req.url, { credentials: 'same-origin' }) : req);
+        if (res && res.ok && PRECACHE.has(key)) await cache.put(key, res.clone());
+        return res;
+      } catch { return offline(); }
+    })());
+    return;
+  }
 
+  // qualquer outro arquivo do site (o app não usa outros hoje): rede primeiro, com cópia no cache para o offline
   event.respondWith((async () => {
-    const cached = await caches.match(req, { ignoreSearch: true });
-    if (cached) return cached;
-    const res = await network;
-    if (res) return res;
-    if (req.mode === 'navigate') {
-      const shell = await caches.match('index.html');
-      if (shell) return shell;
+    try {
+      const res = await fetch(new Request(req, { cache: 'no-cache' }));
+      if (res && res.ok) { const cache = await caches.open(VERSION); await cache.put(key, res.clone()); }
+      return res;
+    } catch {
+      return (await caches.match(key, MATCH)) || offline();
     }
-    return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   })());
 });
 

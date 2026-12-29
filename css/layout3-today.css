@@ -272,3 +272,19 @@ html[data-layout="3"] .td-flash { animation: td-flash 1.6s ease-out; }
   0%, 30% { box-shadow: 0 0 0 2px var(--accent), 0 0 20px rgba(142, 140, 255, .5); }
   100% { box-shadow: 0 0 0 0 rgba(142, 140, 255, 0), 0 0 0 rgba(142, 140, 255, 0); }
 }
+
+/* avisos do começo (instalar, dados recuperados, backup): os mesmos cartões da Agenda, na página */
+html[data-layout="3"] [data-view=today] .td-s-hint { display: flex; flex-direction: column; gap: 10px; }
+html[data-layout="3"] [data-view=today] .td-s-hint .hint-card { box-shadow: none; }
+/* ↶ ↷ na linha de cima (a do ⚙, que não encolhe ao rolar), à esquerda; só aparecem quando há o que desfazer ou refazer */
+html[data-layout="3"] [data-view=today] header.vh > .td-undo {
+  position: absolute; z-index: 6; left: calc(6px + var(--safe-l)); top: var(--safe-t); height: 44px;
+  display: inline-flex; align-items: center; gap: 4px; pointer-events: auto;
+}
+html[data-layout="3"] [data-view=today] .td-undo .icon-btn { width: 34px; height: 34px; border-radius: 17px; background: rgba(118, 118, 128, .22); color: var(--accent); }
+html[data-layout="3"] [data-view=today] .td-undo .icon-btn:disabled { opacity: .3; }
+/* etapa que ainda não pode ser feita: cadeado no lugar do ✓ e "depois de …" */
+html[data-layout="3"] [data-view=today] .td-chk.td-lock { color: var(--text3); }
+html[data-layout="3"] [data-view=today] .td-chk.td-lock .i { width: 20px; height: 20px; }
+html[data-layout="3"] [data-view=today] .td-task.locked .td-task-title { color: var(--text2); }
+

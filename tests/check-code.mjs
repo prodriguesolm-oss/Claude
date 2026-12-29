@@ -30,6 +30,30 @@ for (const f of files) {
   }
 }
 console.log(bad ? `${bad} importação(ões) quebrada(s)` : '✓ importações: todas existem');
+
+// 3) offline: todo arquivo que o app carrega (a partir de index.html e js/app.js) está na lista ASSETS do sw.js,
+//    e todo item da lista existe — o service worker instala a versão inteira de uma vez (um que falte quebra o offline)
+{
+  const sw = readFileSync(join(root, 'sw.js'), 'utf8');
+  const list = sw.slice(sw.indexOf('const ASSETS = ['), sw.indexOf('];', sw.indexOf('const ASSETS = [')));
+  const assets = new Set([...list.matchAll(/'([^']+)'/g)].map((m) => normalize(m[1].replace(/^\.\//, '') || '.')));
+  const loaded = new Set();
+  const walk = (f) => {
+    if (loaded.has(f)) return;
+    loaded.add(f);
+    const src = readFileSync(join(root, f), 'utf8');
+    for (const m of src.matchAll(/(?:from\s*|import\s*\(\s*|^\s*import\s+)['"](\.[^'"]+)['"]/gm)) walk(normalize(join(dirname(f), m[1])));
+  };
+  walk('js/app.js');
+  const page = readFileSync(join(root, 'index.html'), 'utf8');
+  for (const m of page.matchAll(/(?:href|src)="([^"#?:]+)"/g)) loaded.add(normalize(m[1].replace(/^\.\//, '')));
+  const missing = [...loaded].filter((f) => !assets.has(f));
+  const ghost = [...assets].filter((f) => f !== '.' && (() => { try { readFileSync(join(root, f)); return false; } catch { return true; } })());
+  for (const f of missing) console.log(`✗ sw.js: ${f} é carregado pelo app mas não está em ASSETS (quebraria o offline)`);
+  for (const f of ghost) console.log(`✗ sw.js: ${f} está em ASSETS mas não existe (a instalação da versão falharia)`);
+  bad += missing.length + ghost.length;
+  console.log(missing.length || ghost.length ? '✗ lista offline (ASSETS) incompleta' : `✓ offline: os ${loaded.size} arquivos do app estão na lista do service worker`);
+}
 try {
   execFileSync('npx', ['--yes', 'eslint@9', '--no-config-lookup', '--rule', '{"no-undef":"error"}',
     '--parser-options', 'ecmaVersion:2023', '--parser-options', 'sourceType:module',

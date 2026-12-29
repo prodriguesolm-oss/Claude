@@ -153,7 +153,9 @@ const NOW = T0 + (14 * 60 + 20) * MIN; // 14:20
   assert(J(dues) === J(['atrasada · 2 dias', 'vence hoje', 'vence hoje', 'vence amanhã', 'vence em 3 dias']), `prazos: ${J(dues)}`);
   const tones = await sec('tasks').locator('.td-due').evaluateAll((els) => els.map((e) => e.classList[1]));
   assert(J(tones) === J(['late', 'today', 'today', 'soon', 'soon']), 'tons: atrasada, hoje, em breve');
-  assert(/Passaporte · etapa 2 de 3/.test(await text(sec('tasks').locator('.td-task').nth(2))), 'a etapa com prazo aparece com a tarefa e o número da etapa');
+  const gruRow = sec('tasks').locator('.td-task').nth(2);
+  assert(/depois de “Agendar” · Passaporte/.test(await text(gruRow)), `etapa com prazo, ainda travada: diz o que vem antes e de qual tarefa é (${J(await text(gruRow))})`);
+  assert(await gruRow.locator('.td-lock').count() === 1 && await gruRow.locator('[data-act=task-done]').count() === 0, 'etapa travada: cadeado no lugar do ✓ (como no To do), nada para tocar que não funcione');
 
   console.log('Ideias para sair');
   const ideas = await sec('ideas').locator('.td-idea .td-idea-name').allInnerTexts();
@@ -162,12 +164,13 @@ const NOW = T0 + (14 * 60 + 20) * MIN; // 14:20
   assert(await sec('ideas').locator('.td-idea').nth(1).locator('.td-mark.heart').count() === 1, '♥ no cartão do Date');
   assert(await sec('ideas').locator('.td-idea .td-idea-init').count() === 4, 'sem foto: iniciais no lugar');
 
-  console.log('Sua semana e Última nota');
-  // semana (desde segunda): bar 2h (ontem) + mirante 1h30 (hoje) + exposição 20 min (até agora) = 3h50
+  console.log('Últimos 7 dias e Última nota');
+  assert(/Últimos 7 dias/.test(await text(sec('week').locator('.td-h'))), 'o cartão diz o período: últimos 7 dias (o mesmo do Resumo)');
+  // últimos 7 dias: bar 2h (ontem) + mirante 1h30 (hoje) + exposição 20 min (até agora) = 3h50
   assert(await sec('week').locator('.td-week-total').innerText() === '3h50', `horas em programas na semana: ${await sec('week').locator('.td-week-total').innerText()}`);
   const cats = await sec('week').locator('.td-cat-n').allInnerTexts();
   assert(J(cats.map((c) => c.trim())) === J(['Bares e restaurantes', 'Aventura', 'Cultura']), `categorias com barra, a maior primeiro: ${J(cats)}`);
-  assert(await sec('week').locator('.td-spark-d').count() === 7, 'um tracinho por dia da semana');
+  assert(await sec('week').locator('.td-spark-d').count() === 7 && await sec('week').locator('.td-spark-d').last().evaluate((d) => d.classList.contains('today')), 'um tracinho por dia, hoje por último');
   assert(/Camus/.test(await text(sec('note'))) && /Sísifo/.test(await text(sec('note'))), 'última nota: título e trecho');
   await shot('2-secoes');
 
@@ -248,11 +251,7 @@ const NOW = T0 + (14 * 60 + 20) * MIN; // 14:20
   await wait(700);
   assert((await S((s, id) => s.tasks.find((t) => t.id === id), ids.ipva)).done === true, 'marca como feita');
   assert(!(await taskTitles()).includes('Pagar o IPVA'), 'e sai da lista');
-  await taskRow('Pagar GRU').locator('[data-act=task-done]').click();
-  await wait(300);
-  msg = await toastText();
-  assert(msg === 'Primeiro: “Agendar”', `etapa travada: avisa qual vem antes: ${J(msg)}`);
-  assert((await S((s, id) => s.tasks.find((t) => t.id === id), ids.gru)).done === false, 'e não marca');
+  assert(await taskRow('Pagar GRU').locator('[data-act=task-done]').count() === 0 && (await S((s, id) => s.tasks.find((t) => t.id === id), ids.gru)).done === false, 'etapa travada: sem ✓ (e continua por fazer)');
   // duas seguidas, rápido: as duas ficam feitas
   await taskRow('Óculos de grau').locator('[data-act=task-done]').click();
   await taskRow('Devolver o livro').locator('[data-act=task-done]').click();
@@ -270,15 +269,31 @@ const NOW = T0 + (14 * 60 + 20) * MIN; // 14:20
 
   // ---------- 6) navegação e fichas ----------
   console.log('Toques que levam a outras telas');
-  await sec('day').locator('[data-act=agenda]').click(); await wait(500);
-  assert(await shown() === 'agenda', '"Ver agenda" abre a Agenda');
+  // a Agenda deixada noutro dia e em Afazeres: "Ver agenda" volta para hoje, no modo Dia
+  await tab('agenda'); await wait(500);
+  await page.evaluate(async () => { const { show } = await import('./js/app.js'); show('agenda', { date: Date.now() + 2 * 864e5 }); });
+  await wait(400);
+  await page.locator('.ag-head [data-mode=todos]').click(); await wait(400);
+  await tab('today'); await wait(400);
+  await sec('day').locator('[data-act=agenda]').click(); await wait(700);
+  const agState = await page.evaluate(() => ({ mode: document.querySelector('[data-view=agenda] .ag-todos:not([hidden])') ? 'todos' : 'day', title: document.querySelector('[data-view=agenda] [data-ref=daytitle]')?.textContent || '' }));
+  assert(await shown() === 'agenda' && agState.mode === 'day' && /^Hoje/.test(agState.title.trim()), `"Ver agenda" abre a Agenda em hoje, no modo Dia (${J(agState)})`);
   await tab('today'); await wait(400);
   assert(await shown() === 'today', 'volta para Hoje pela aba');
   await sec('tasks').locator('[data-act=tasks]').click(); await wait(500);
-  assert(await shown() === 'tasks', '"Ver To do" abre o To do');
-  await tab('today'); await wait(400);
+  const back = await page.evaluate(() => { const b = document.querySelector('.l3-back'); return { hidden: b.hidden, label: b.textContent.trim(), lit: document.querySelector('.tabbar .tab.on')?.dataset.tab }; });
+  assert(await shown() === 'tasks' && !back.hidden && back.label === 'Hoje' && back.lit === 'today', `"Ver To do" abre o To do, com "‹ Hoje" e a aba Hoje acesa (${J(back)})`);
+  await page.locator('.l3-back').click(); await wait(500);
+  assert(await shown() === 'today', '"‹ Hoje" volta para Hoje');
   await sec('week').locator('.td-week').click(); await wait(500);
-  assert(await shown() === 'summary', 'tocar em "Sua semana" abre o Resumo');
+  assert(await shown() === 'summary', 'tocar em "Últimos 7 dias" abre o Resumo');
+  await tab('today'); await wait(400);
+  // Explorar deixado em Eventos: "Ver locais" abre em Locais
+  await tab('explore'); await wait(500);
+  await page.click('[data-view=explore] [data-act=side][data-side=events]:visible'); await wait(400);
+  await tab('today'); await wait(400);
+  await sec('ideas').locator('[data-act=explore]').click(); await wait(600);
+  assert(await shown() === 'explore' && await page.locator('[data-view=explore] [data-pane=places]:not([hidden])').count() === 1, '"Ver locais" abre o Explorar em Locais');
   await tab('today'); await wait(400);
   await sec('day').locator('.td-row[data-key]', { hasText: 'Terapia' }).click(); await wait(600);
   assert(await page.locator('.sheet-wrap.open .occ-sheet').count() === 1 && /Terapia/.test(await text(top())), 'tocar num item do dia abre a ficha dele');
@@ -357,6 +372,57 @@ const NOW = T0 + (14 * 60 + 20) * MIN; // 14:20
     const isNight = await p2.locator('[data-view=today] .td-free.night').count() === 1;
     assert(g.startsWith(`${want} · `) && isNight === night, `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} → "${want}"${night ? ' (lua)' : ' (sol)'}`);
     await c2.close();
+  }
+
+  // ---------- avisos do começo, ↶ ↷ no topo e a oferta de adiantar com o tempo passando ----------
+  console.log('Backup, desfazer e "Adiantar" que vence');
+  {
+    const c3 = await browser.newContext({ ...devices['iPhone 15'], viewport: { width: 393, height: 852 }, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', serviceWorkers: 'block' });
+    const p3 = await c3.newPage();
+    p3.on('console', (x) => { if (x.type() === 'error') errors.push(x.text()); });
+    p3.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+    await p3.clock.install({ time: new Date(NOW) });
+    await p3.goto(APP_URL, { waitUntil: 'networkidle' }); await p3.waitForTimeout(400);
+    const ids3 = await p3.evaluate(async (T0) => {
+      const s = await import('./js/store.js');
+      const at = (h, m = 0) => T0 + (h * 60 + m) * 6e4;
+      await s.updateSettings({ installHintDismissed: true, lastBackupAt: Date.now() - 30 * 864e5 }); // backup velho
+      for (let i = 0; i < 8; i++) await s.savePlace({ name: `Local ${i + 1}`, category: 'cultura' });
+      await s.saveRegion({ name: 'Zona Sul', kind: 'region' });
+      const ev = await s.saveEvent({ name: 'Exposição', start: at(14), end: at(15), category: 'cultura' });
+      const den = await s.saveItem({ title: 'Dentista', start: at(16), end: at(17) });
+      return { ev: ev.id, den: den.id };
+    }, T0);
+    await p3.reload({ waitUntil: 'networkidle' }); await p3.waitForTimeout(600);
+    const v3 = p3.locator('[data-view=today]');
+    const s3 = (k) => v3.locator(`[data-sec=${k}]`);
+    const hintTxt = (await s3('hint').innerText()).replace(/\s+/g, ' ');
+    assert(/Hora de um backup/.test(hintTxt) && await s3('hint').locator('[data-act=backup-now]').count() === 1, 'backup velho: o lembrete aparece no Hoje (o app abre aqui no Layout 3), com "Fazer backup"');
+    const order = await v3.evaluate((el) => [...el.querySelectorAll('.td-sec:not([hidden])')].map((x) => x.dataset.sec).slice(0, 3));
+    assert(J(order) === J(['greet', 'hint', 'now']), `logo no começo, antes do "Agora" (${J(order)})`);
+    await s3('hint').locator('[data-act=backup-later]').click(); await p3.waitForTimeout(400);
+    assert(await s3('hint').isHidden() && await p3.evaluate(async () => (await import('./js/store.js')).state.settings.backupSnoozeUntil > Date.now()), '"Depois" esconde por uma semana (o mesmo ajuste da Agenda)');
+    // ↶ ↷: escondidos sem nada a desfazer; aparecem depois de um toque que muda algo, e desfazem
+    const undoBox = v3.locator('header.vh > [data-ref=undo]');
+    assert(await undoBox.isHidden(), '↶ ↷ escondidos enquanto não há o que desfazer');
+    const n0 = await p3.evaluate(async () => (await import('./js/store.js')).state.items.length);
+    await s3('goto').locator('.td-chip[data-goto]', { hasText: 'Zona Sul' }).click(); await p3.waitForTimeout(600);
+    if (await p3.locator('.as-wrap.open').count()) { await p3.locator('.as-wrap.open .as-btn', { hasText: 'Manter sobreposto' }).click(); await p3.waitForTimeout(500); }
+    assert(await p3.evaluate(async () => (await import('./js/store.js')).state.items.length) === n0 + 1 && await undoBox.isVisible(), '"Ir para" com um toque: ↶ aparece no topo');
+    await undoBox.locator('[data-act=undo]').click(); await p3.waitForTimeout(600);
+    assert(await p3.evaluate(async () => (await import('./js/store.js')).state.items.length) === n0, '↶ desfaz ali mesmo (sem ir até a Agenda)');
+    await undoBox.locator('[data-act=redo]').click(); await p3.waitForTimeout(600);
+    assert(await p3.evaluate(async () => (await import('./js/store.js')).state.items.length) === n0 + 1, '↷ refaz');
+    await undoBox.locator('[data-act=undo]').click(); await p3.waitForTimeout(500);
+    // Terminei agora -> oferta de adiantar o Dentista; quando o Dentista começa, a oferta sai
+    await s3('now').locator('[data-act=finish]').click(); await p3.waitForTimeout(600);
+    assert(await s3('next').locator('[data-act=gap]').count() === 1, 'Terminei agora: oferece adiantar o Dentista');
+    await p3.clock.fastForward('01:45:00'); await p3.waitForTimeout(400); // 16:05: o Dentista já começou
+    await p3.evaluate(async () => { const { show } = await import('./js/app.js'); show('today'); });
+    await p3.waitForTimeout(400);
+    assert(await s3('next').locator('[data-act=gap]').count() === 0, 'o Dentista já começou: a oferta de adiantar sai (não move o que está acontecendo)');
+    assert(await p3.evaluate(async (id) => (await import('./js/store.js')).state.items.find((i) => i.id === id).start, ids3.den) === T0 + 16 * 60 * MIN, 'e o Dentista continua às 16:00');
+    await c3.close();
   }
 
   assert(!errors.length, 'sem erros no console' + (errors.length ? ': ' + errors.join(' | ') : ''));

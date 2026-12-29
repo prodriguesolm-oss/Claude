@@ -7,18 +7,18 @@
 //  8) Última nota.
 // Só leitura dos dados: tudo o que muda é feito pelas mesmas funções das outras telas, e só por um toque seu.
 // Esta tela só existe no Layout 3 (o app.js só a monta lá); o visual fica em css/layout3-today.css.
-import { state, setTaskDone, newUndoStep, getPhoto, mainPhotoId } from '../store.js';
+import { state, setTaskDone, newUndoStep, getPhoto, mainPhotoId, updateSettings, undo, redo, canUndo, canRedo, onUndoChange } from '../store.js';
 import { html, ic, setHTML, toast, shake, confirmDialog } from '../ui.js';
 import { expand, occByKey, colorOf, FREQ_LABEL } from '../schedule.js';
-import { summarize, mergeAcc, fmtHours, CAT_IDS, CAT_NAMES } from '../summary.js';
-import { catsOf, dueInfo, subtasksOf, isTopTask, doneChanges, progressOf, noteTitle, noteExcerpt } from '../tasks.js';
+import { summarize, mergeAcc, fmtHours, CAT_IDS, CAT_NAMES, periodRange } from '../summary.js';
+import { catsOf, dueInfo, subtasksOf, isTopTask, doneChanges, progressOf, noteTitle, noteExcerpt, blockerOf } from '../tasks.js';
 import { regionById, regionsOf, subsOf, placeArea } from '../places.js';
 import { KIND_ICON } from '../icons.js';
-import { haptic, hueOf, initials, catLabel, collator } from '../util.js';
+import { haptic, hueOf, initials, catLabel, collator, isIOS, isStandalone } from '../util.js';
 import {
-  MIN, startOfDay, addDays, startOfWeek, roundUp, dateKey, fmtHM, fmtRange, fmtDur, dayLabel, dayDiff, WD_LONG, WD_LETTER, MONTHS,
+  MIN, startOfDay, addDays, roundUp, dateKey, fmtHM, fmtRange, fmtDur, dayLabel, dayDiff, WD_LONG, WD_LETTER, MONTHS,
 } from '../time.js';
-import { openOccurrenceSheet, openPlaceDetail } from '../sheets.js';
+import { openOccurrenceSheet, openPlaceDetail, doExport } from '../sheets.js';
 import { createGotoItem, lastGotoMinutes } from '../forms.js';
 import { finishNow, addInSlot, findGap, openGapSheet, getGapHint, setGapHint, onGapHint } from '../reorg.js';
 import { openRegionsManager } from '../regions.js';
@@ -27,7 +27,7 @@ import { openTaskForm } from './tasks.js';
 import { openNoteEditor } from './notes.js';
 import { openSearch } from '../search.js';
 
-const SECS = ['greet', 'now', 'next', 'goto', 'day', 'tasks', 'ideas', 'week', 'note'];
+const SECS = ['greet', 'hint', 'now', 'next', 'goto', 'day', 'tasks', 'ideas', 'week', 'note'];
 const MAX_CHIPS = 6;
 const MAX_TASKS = 5;
 const MAX_IDEAS = 8;
@@ -255,6 +255,34 @@ export function createTodayView({ show } = {}) {
 
   const head = (title, link = null, extra = '', cap = '') => html`<div class="td-h"><h2>${title}${extra}</h2>${link ? html`<button type="button" class="td-link" data-act="${link[0]}">${link[1]}</button>` : cap ? html`<span class="td-cap">${cap}</span>` : ''}</div>`;
 
+  // 0) Avisos que a Agenda mostra ao abrir o app (no Layout 3 o app abre aqui): instalar, dados recuperados, backup
+  function hintHTML(now) {
+    const parts = [];
+    const st = state.settings;
+    if (isIOS() && !isStandalone() && !st.installHintDismissed) {
+      parts.push(html`<div class="hint-card">
+        <div class="hint-ic">${ic('share', 'i')}</div>
+        <div class="hint-txt"><b>Instale no iPhone:</b> toque em <b>Compartilhar</b> ${ic('share', 'i xs')} e depois em <b>“Adicionar à Tela de Início”</b>. Use sempre pelo ícone — os dados do Safari e do app instalado ficam separados.</div>
+        <button type="button" class="hint-x" data-act="dismiss-hint" aria-label="Fechar aviso">${ic('x', 'i sm')}</button>
+      </div>`);
+    }
+    if (state.restoredFromMirror) {
+      parts.push(html`<div class="hint-card ok"><div class="hint-ic">${ic('shield', 'i')}</div><div class="hint-txt">Seus dados foram recuperados da cópia de segurança local.</div><button type="button" class="hint-x" data-act="dismiss-restored" aria-label="Fechar aviso">${ic('x', 'i sm')}</button></div>`);
+    }
+    // lembrete de backup: só depois de já haver bastante coisa cadastrada (as mesmas regras da Agenda)
+    const total = state.places.length + state.events.length + state.commitments.length + state.items.length;
+    const stale = !st.lastBackupAt || now - st.lastBackupAt > 14 * 24 * 3600e3;
+    if (!parts.length && total >= 8 && stale && now > (st.backupSnoozeUntil || 0)) {
+      parts.push(html`<div class="hint-card">
+        <div class="hint-ic">${ic('shield', 'i')}</div>
+        <div class="hint-txt"><b>Hora de um backup.</b> ${st.lastBackupAt ? 'Faz mais de 2 semanas desde o último.' : 'Você ainda não fez nenhum.'} Seus dados ficam só neste iPhone — guarde uma cópia no app Arquivos / iCloud Drive.
+          <div class="hint-actions"><button type="button" class="btn tinted sm" data-act="backup-now">Fazer backup</button><button type="button" class="btn plain sm" data-act="backup-later">Depois</button></div>
+        </div>
+      </div>`);
+    }
+    return parts.length ? html`${parts}` : '';
+  }
+
   // 1) Agora
   function nowHTML(d, now) {
     if (!d.ongoing.length) {
@@ -299,7 +327,8 @@ export function createTodayView({ show } = {}) {
     const gh = getGapHint(); // depois de "Terminei agora": dá para adiantar o que vem depois (como na agenda)
     if (gh) {
       const g = findGap(gh.from, { excludeKey: gh.excludeKey });
-      if (g && g.from === gh.from) {
+      // só se o espaço for de hoje e o próximo ainda não tiver começado (o tempo passa; outro dia é na Agenda)
+      if (g && g.from === gh.from && dayDiff(g.from, now) === 0 && g.next && g.next.start > now) {
         gap = html`<div class="td-gap"><button type="button" class="td-gap-go" data-act="gap">${ic('arrowUp', 'i sm')}<span>Adiantar “${short(g.next.title, 22)}”</span><small>${fmtDur(g.gap / MIN)} livres</small></button>
           <button type="button" class="td-gap-x" data-act="gap-close" aria-label="Deixar o espaço">${ic('x', 'i sm')}</button></div>`;
       }
@@ -378,10 +407,13 @@ export function createTodayView({ show } = {}) {
           const pr = progressOf(x.subs);
           ctx = [cats.get(t.catId), pr.total ? `${pr.done}/${pr.total}` : ''].filter(Boolean).join(' · ');
         }
-        return html`<div class="td-task" role="button" tabindex="0" data-act="open-task" data-id="${t.id}" aria-label="${t.title}, ${x.info.label}">
-          <button type="button" class="td-chk" data-act="task-done" data-id="${t.id}" aria-label="Marcar “${t.title}” como feita"><span class="off">${ic('checkCircle', 'i')}</span><span class="on">${ic('checkCircleFill', 'i')}</span></button>
+        const blocker = x.parent ? blockerOf(x.parent, x.subs, t.id) : null; // etapa que ainda não pode ser marcada
+        return html`<div class="td-task ${blocker ? 'locked' : ''}" role="button" tabindex="0" data-act="open-task" data-id="${t.id}" aria-label="${t.title}, ${x.info.label}${blocker ? `, depois de ${blocker.title}` : ''}">
+          ${blocker
+            ? html`<span class="td-chk td-lock" aria-hidden="true">${ic('lock', 'i sm')}</span>`
+            : html`<button type="button" class="td-chk" data-act="task-done" data-id="${t.id}" aria-label="Marcar “${t.title}” como feita"><span class="off">${ic('checkCircle', 'i')}</span><span class="on">${ic('checkCircleFill', 'i')}</span></button>`}
           <span class="td-task-main"><span class="td-task-title">${t.title}</span>
-            <span class="td-task-sub"><span class="td-due ${x.info.tone}">${x.info.label}</span>${ctx ? html`<span class="td-task-ctx">${ctx}</span>` : ''}</span></span>
+            <span class="td-task-sub"><span class="td-due ${x.info.tone}">${x.info.label}</span>${blocker ? html`<span class="td-task-ctx">depois de “${blocker.title}” · ${x.parent.title}</span>` : ctx ? html`<span class="td-task-ctx">${ctx}</span>` : ''}</span></span>
           ${t.favorite ? html`<span class="td-task-fav" aria-label="Favorita">${ic('star', 'i xs', true)}</span>` : ''}
         </div>`;
       })}</div>`;
@@ -406,21 +438,21 @@ export function createTodayView({ show } = {}) {
       })}</div>`;
   }
 
-  // 7) Sua semana (programas: locais e eventos, por classificação — como no Resumo)
+  // 7) Últimos 7 dias (programas: locais e eventos, por classificação — o mesmo período com que o Resumo abre)
   function weekHTML(now) {
-    const from = startOfWeek(now, 1);
+    const { from } = periodRange('7d', now);
     const cur = summarize(state, from, now, now);
     const cats = [...CAT_IDS, 'none'].map((c) => ({ c, acc: cur.get(`cat:${c}`) })).filter((x) => x.acc?.ms > 0).sort((a, b) => b.acc.ms - a.acc.ms);
     const total = mergeAcc(cats.map((x) => x.acc));
     if (!total.ms) return '';
     const max = cats[0].acc.ms;
-    // um tracinho por dia da semana (seg → dom), empilhado pelas classificações
+    // um tracinho por dia (os 7 últimos, terminando hoje), empilhado pelas classificações
     const days = [];
     for (let i = 0; i < 7; i++) days.push(addDays(from, i));
     const dayMax = Math.max(...days.map((t) => total.byDay.get(dateKey(t)) || 0), 1);
     const todayKey = dateKey(now);
-    return html`${head('Sua semana', ['summary', 'Ver resumo'])}
-      <div class="td-card td-week" role="button" tabindex="0" data-act="summary" aria-label="Sua semana: ${fmtHours(total.ms)} em programas. Abrir o Resumo">
+    return html`${head('Últimos 7 dias', ['summary', 'Ver resumo'])}
+      <div class="td-card td-week" role="button" tabindex="0" data-act="summary" aria-label="Últimos 7 dias: ${fmtHours(total.ms)} em programas. Abrir o Resumo">
         <div class="td-week-top">
           <div><div class="td-week-total">${fmtHours(total.ms)}</div><div class="td-week-cap">em programas · ${plural(total.count, 'saída', 'saídas').replace(' ', '\u00a0')}</div></div>
           <div class="td-spark" aria-hidden="true">${days.map((t) => {
@@ -463,6 +495,7 @@ export function createTodayView({ show } = {}) {
     const d = gather(now);
     const out = {
       greet: html`<b>${greeting(now)}</b> · ${longDate(now)}`,
+      hint: hintHTML(now),
       now: nowHTML(d, now),
       next: nextHTML(d, now),
       goto: gotoHTML(now),
@@ -553,7 +586,15 @@ export function createTodayView({ show } = {}) {
       case 'finish': await finish(el.dataset.key); return;
       case 'goto-other': await addInSlot('goto', { start: roundUp(Date.now(), 5) }); return;
       case 'regions': openRegionsManager(); return;
-      case 'agenda': case 'tasks': case 'summary': case 'notes': case 'explore': show?.(act); return;
+      case 'agenda': show?.('agenda', { date: Date.now() }); return; // "Ver agenda": o dia de hoje (no modo Dia)
+      case 'explore': show?.('explore', { side: 'places' }); return; // "Ver locais": o lado Locais
+      case 'tasks': case 'summary': case 'notes': show?.(act); return;
+      case 'undo': setGapHint(null); haptic(); await undo(); return;
+      case 'redo': setGapHint(null); haptic(); await redo(); return;
+      case 'dismiss-hint': await updateSettings({ installHintDismissed: true }); return;
+      case 'dismiss-restored': state.restoredFromMirror = false; render(); return;
+      case 'backup-now': await doExport(); render(); return;
+      case 'backup-later': await updateSettings({ backupSnoozeUntil: Date.now() + 7 * 24 * 3600e3 }); return;
       case 'task-done': await checkTask(id, el); return;
       case 'open-task': openTaskForm({ id }); return;
       case 'place': openPlaceDetail(id); return;
@@ -595,6 +636,7 @@ export function createTodayView({ show } = {}) {
       root.classList.add('today-view');
       setHTML(root, html`<header class="vh">
           <div class="vh-row"><h1>Hoje</h1><div class="vh-right"><button type="button" class="icon-btn td-search" data-act="search" aria-label="Buscar">${ic('search')}</button></div></div>
+          <span class="td-undo" data-ref="undo"><button type="button" class="icon-btn" data-act="undo" aria-label="Desfazer">${ic('undo')}</button><button type="button" class="icon-btn" data-act="redo" aria-label="Refazer">${ic('redo')}</button></span>
         </header>
         <div class="td intro">${SECS.map((k, i) => html`<div class="td-sec td-s-${k}" data-sec="${k}" style="--i:${i}" hidden></div>`)}</div>`);
       for (const k of SECS) els[k] = root.querySelector(`[data-sec="${k}"]`);
@@ -604,6 +646,15 @@ export function createTodayView({ show } = {}) {
         if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[role=button]')) { e.preventDefault(); e.target.click(); }
       });
       onGapHint(() => { if (root.hidden) stale = true; else render(); });
+      const syncUndo = () => { // ↶ ↷ só aparecem quando há o que desfazer/refazer
+        const box = root.querySelector('[data-ref="undo"]');
+        const [u, r] = box.querySelectorAll('button');
+        u.disabled = !canUndo();
+        r.disabled = !canRedo();
+        box.hidden = !canUndo() && !canRedo();
+      };
+      onUndoChange(syncUndo);
+      syncUndo();
       setTimeout(() => root.querySelector('.td')?.classList.remove('intro'), 900);
     },
     update: render,

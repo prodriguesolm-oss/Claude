@@ -8,7 +8,7 @@ import { createExploreView } from './views/explore.js';
 import { createSummaryView } from './views/summary.js';
 import { createTasksView } from './views/tasks.js';
 import { createNotesView } from './views/notes.js';
-import { applyLayout, fallBackToClassic, setLayout } from './layout.js';
+import { applyLayout, fallBackToClassic, setLayout, layoutOpened } from './layout.js';
 import { createTodayView } from './views/today.js';
 import { createYouView } from './views/you.js';
 import { openCapture } from './capture.js';
@@ -39,6 +39,7 @@ let VIEWS = STD_TABS; // telas montáveis
 
 const views = new Map(); // id -> { view, el, dirty }
 let current = null;
+let hubFrom = 'you'; // Layout 3: de onde se abriu a tela de dentro de "Você" ('you' ou 'today'), para o "‹ Voltar"
 
 function shell() {
   const app = document.getElementById('app');
@@ -76,7 +77,7 @@ function shell() {
     }
     show(b.dataset.tab);
   });
-  app.querySelector('.l3-back')?.addEventListener('click', () => show('you')); // Layout 3: volta para "Você"
+  app.querySelector('.l3-back')?.addEventListener('click', () => show(hubFrom)); // Layout 3: volta para "Você" (ou "Hoje")
 }
 
 function ensure(id) {
@@ -94,14 +95,21 @@ export function show(id, opts = {}) {
   const entry = ensure(id);
   for (const [vid, v] of views) v.el.hidden = vid !== id;
   entry.el.hidden = false;
+  const prev = current;
   current = id;
   const inHub = LAYOUT === '3' && HUB.includes(id); // Layout 3: telas de dentro de "Você" acendem a aba Você
   if (LAYOUT === '3') {
+    // aberta pelo Hoje (os links "Ver …"): o voltar diz "‹ Hoje" e volta para lá; pelo Você, "‹ Você"
+    if (inHub && !HUB.includes(prev)) hubFrom = prev === 'today' ? 'today' : 'you';
     document.body.classList.toggle('hub-child', inHub);
     const back = document.querySelector('.l3-back');
-    if (back) back.hidden = !inHub;
+    if (back) {
+      back.hidden = !inHub;
+      const label = back.querySelector('span');
+      if (label) label.textContent = hubFrom === 'today' ? 'Hoje' : 'Você';
+    }
   }
-  const tabId = inHub ? 'you' : id;
+  const tabId = inHub ? hubFrom : id;
   document.querySelectorAll('.tab[data-tab]').forEach((b) => {
     const on = b.dataset.tab === tabId;
     b.classList.toggle('on', on);
@@ -113,6 +121,7 @@ export function show(id, opts = {}) {
       else if (r > bar.scrollLeft + bar.clientWidth) bar.scrollTo({ left: r - bar.clientWidth + 8, behavior: 'smooth' });
     }
   });
+  if (opts.side && entry.view.showSide) entry.view.showSide(opts.side); // Explorar: Locais ou Eventos
   if (opts.date != null && entry.view.goToDate) entry.view.goToDate(opts.date);
   else if (entry.dirty) { entry.view.update(); }
   entry.dirty = false;
@@ -185,7 +194,7 @@ function setupUpdates() {
     tryReload();
   });
   sw.register('./sw.js').then((reg) => {
-    const check = () => reg.update().catch(() => {});
+    const check = () => { if (reg) reg.update().catch(() => {}); }; // (sem registro, p.ex. com service worker bloqueado: nada a checar)
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
     setInterval(check, 30 * 60_000);
     window.__agentonatorCheckUpdate = async () => {
@@ -222,6 +231,7 @@ async function boot() {
       initLayout2({ show, current: () => current, layout: LAYOUT }); // visual moderno (Layouts 2 e 3)
       if (LAYOUT === '3') initLayout3({ show, current: () => current });
       show(LAYOUT === '3' ? 'today' : 'agenda');
+      layoutOpened(); // abriu bem: uma falha antiga deste layout não vale mais
     } catch (err) { if (fallBackToClassic(err)) return; fatal(err); return; }
   }
   scheduleSync(800);

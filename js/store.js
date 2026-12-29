@@ -1288,7 +1288,10 @@ export async function wipeAll() {
   photoCache.clear();
   for (const c of COLLECTIONS) state[c] = [];
   state.settings = { ...DEFAULT_SETTINGS };
-  try { localStorage.removeItem(MIRROR_KEY); } catch { /* ignore */ }
+  try {
+    localStorage.removeItem(MIRROR_KEY);
+    localStorage.removeItem('agentonator.search.recent'); // buscas recentes (Layout 3): também são dados seus
+  } catch { /* ignore */ }
   await commit([put('meta', { key: 'lastSweep', value: Date.now() })]);
 }
 

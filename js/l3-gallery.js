@@ -7,13 +7,13 @@
 //  - a miniatura continua na tela até a foto cheia estar carregada e decodificada (sem piscar, sem quadro em branco);
 //    na tela, a foto cheia aparece por cima da miniatura e abre suavemente até o enquadramento dela (com "Reduzir
 //    movimento" ligado no iPhone, troca direto, sem animação);
-//  - as fotos já trocadas ficam lembradas (pela foto principal de cada local): quando a lista é redesenhada
-//    (ex.: tocou na ★), os cartões novos já entram com a foto cheia.
+//  - as fotos já trocadas ficam lembradas (pela foto principal de cada local), todas: quando a lista é redesenhada
+//    (ex.: tocou na ★), os cartões novos já entram com a foto cheia. Lembrar não custa memória: guarda só o endereço
+//    da foto, que a store já mantém (getPhoto), e o tamanho do enquadramento — nunca a imagem decodificada.
 // Só lê (nunca grava nada) e só mexe nos cartões da tela Explorar do Layout 3.
 import { state, getPhoto, mainPhotoId } from './store.js';
 
 const MAX_LOADS = 4; // fotos cheias carregando ao mesmo tempo
-const KEEP = 60; // fotos cheias lembradas (ficam as usadas por último)
 const RATIO = 3 / 4; // altura ÷ largura da foto do cartão (o aspect-ratio: 4 / 3 do CSS)
 const FADE_MS = 270; // a troca na tela: a foto cheia aparece por cima e abre até o enquadramento dela
 const RETRY_MS = 60_000; // uma foto que não carregou só é tentada de novo depois disso
@@ -26,7 +26,7 @@ export function initGallery() {
   if (!sec || typeof MutationObserver !== 'function') return;
   started = true;
 
-  const ready = new Map(); // id da foto -> { src, img, size, zoom } já carregada e decodificada (a usada por último no fim)
+  const ready = new Map(); // id da foto -> { src, size, zoom } já carregada e decodificada uma vez
   const failed = new Map(); // id da foto -> quando falhou (o cartão fica com a miniatura)
   const queue = new Set(); // fotos esperando a vez, na ordem em que chegaram perto da tela
   const loading = new Set();
@@ -67,7 +67,7 @@ export function initGallery() {
       const pid = mainPhotoId(places.get(placeId));
       if (!pid || isFailed(pid)) continue;
       const hit = ready.get(pid);
-      if (hit) { use(pid, hit); swap(img, hit, false); continue; } // já lembrada: entra antes de a tela ser desenhada
+      if (hit) { swap(img, hit, false); continue; } // já lembrada: entra antes de a tela ser desenhada
       photoOf.set(img, pid);
       if (!waiting.has(pid)) waiting.set(pid, new Set());
       waiting.get(pid).add(img);
@@ -116,7 +116,7 @@ export function initGallery() {
       img.src = src;
       await decoded(img);
       const k = thumbShare(img.naturalWidth, img.naturalHeight);
-      use(pid, { src, img, size: `${(k * 100).toFixed(3)}% auto`, zoom: 1 / k });
+      ready.set(pid, { src, size: `${(k * 100).toFixed(3)}% auto`, zoom: 1 / k });
     } catch {
       failed.set(pid, Date.now()); // ex.: foto apagada enquanto carregava — o cartão continua com a miniatura
     }
@@ -188,13 +188,6 @@ export function initGallery() {
   function show(img, src) {
     img.loading = 'eager'; // já está na memória: nada de esperar o "carregar quando aparecer"
     img.src = src;
-  }
-
-  /** lembra a foto (as usadas por último ficam; acima de KEEP, sai a mais antiga) */
-  function use(pid, hit) {
-    ready.delete(pid);
-    ready.set(pid, hit);
-    if (ready.size > KEEP) ready.delete(ready.keys().next().value);
   }
 
   // a miniatura é o quadrado do meio da foto. No cartão (4:3, object-fit: cover), quanto da largura do cartão esse

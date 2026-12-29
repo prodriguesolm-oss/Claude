@@ -54,6 +54,8 @@ export function initLayout2(api = {}) {
   document.addEventListener('scroll', onAnyScroll, { capture: true, passive: true });
   window.addEventListener('resize', scheduleMeasure);
   document.addEventListener('ag:show', onShow);
+  // no iPhone o efeito de toque (:active) dos botões só aparece se houver um ouvinte de toque; este não faz mais nada
+  document.addEventListener('touchstart', () => {}, { passive: true });
   if (LAYOUT === '2') bindSwipe();
   // telas montadas depois (cada aba monta na 1ª vez que aparece) e listas redesenhadas
   new MutationObserver(onMutations).observe(viewsEl, { childList: true, subtree: true });

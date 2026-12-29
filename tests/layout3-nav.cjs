@@ -90,11 +90,31 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   assert(bar.fades, 'sem o esmaecido de "tem mais abas" (tudo cabe)');
   assert((await backState()).hidden, '"‹ Você" escondido fora das telas de Você');
   await page.click('.tabbar .tab[data-tab=agenda]'); await wait(600);
-  const fab = await rect('[data-view=agenda] .fab');
+  const fabs = await page.evaluate(() => [...document.querySelectorAll('#views .fab')].map((f) => getComputedStyle(f).display));
+  assert(fabs.length >= 1 && fabs.every((d) => d === 'none'), `um + só (o do meio): os + das telas ficam escondidos no Layout 3 (${fabs.length})`);
   const undo = await rect('[data-view=agenda] .ag-undo');
-  assert(!fab || !fab.h || (fab.b <= bar.t - 8 && !overlap(fab, cap)), 'Agenda: o + da tela fica acima da barra (e longe do + do meio)');
   assert(!undo || !undo.h || undo.b <= bar.t - 8, 'Agenda: ↶ ↷ acima da barra');
   await shot('1-agenda');
+  // o + da Agenda (escondido) vira a 1ª opção da folha, "nesta tela": é o mesmo botão (o dia que está na tela)
+  await page.click('.tabbar .tab-capture'); await wait(550);
+  const here = top().locator('.cap-here');
+  assert(await here.count() === 1 && /Adicionar à agenda/.test(await here.innerText()) && /nesta tela/.test(await here.innerText()), '+ na Agenda: 1ª opção "Adicionar à agenda · nesta tela"');
+  await here.click(); await wait(600);
+  assert(await page.locator('.as-wrap.open').count() === 1 && /Adicionar à agenda/.test(await page.locator('.as-wrap.open').innerText()), '…que abre o mesmo "Adicionar à agenda" do + da Agenda');
+  await page.locator('.as-wrap.open .as-cancel').click(); await wait(450);
+  // toque duplo no +: o 2º toque não escolhe a opção que surge embaixo do dedo
+  const capBox = await page.locator('.tabbar .tab-capture').boundingBox();
+  await page.mouse.click(capBox.x + capBox.width / 2, capBox.y + capBox.height / 2);
+  await wait(200);
+  await page.mouse.click(capBox.x + capBox.width / 2, capBox.y + capBox.height / 2);
+  await wait(700);
+  assert(await openSheets() === 1 && await titleIs('Adicionar'), 'toque duplo no +: só a folha Adicionar (nada escolhido sem querer)');
+  await closeTop();
+  await page.click('.tabbar .tab[data-tab=today]'); await wait(450);
+  await page.click('.tabbar .tab-capture'); await wait(550);
+  assert(await top().locator('.cap-here').count() === 0, 'no Hoje (sem + próprio), a folha só tem as 9 opções');
+  await closeTop();
+  await page.click('.tabbar .tab[data-tab=agenda]'); await wait(450);
 
   // ---------- 2) o + sem dados: Tarefa pede uma categoria antes ----------
   console.log('+ sem categorias');
