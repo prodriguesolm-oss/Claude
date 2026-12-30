@@ -1,29 +1,40 @@
-// Layouts do app (versão 26): o mesmo app e os mesmos dados, com "molduras" diferentes.
+// Layouts do app: o mesmo app e os mesmos dados, com "molduras" diferentes.
 //  - Layout 1 — Clássico: o de sempre (padrão). Nada muda nele.
-//  - Layout 2 — Moderno: as mesmas telas com visual novo e gestos.
-//  - Layout 3 — Repensado: tela Hoje, área Você, botão + central e busca em tudo.
+// (Os Layouts 2 e 3 da versão 26 saíram na 27, a pedido; um Layout 2 novo, meio-termo, está sendo feito.)
 // A escolha é só uma preferência deste aparelho: fica no localStorage e NUNCA toca no banco de dados
 // (trocar de layout não grava, não apaga e não muda nenhum dado). O <html> recebe data-layout="1|2|3"
 // antes de desenhar a tela; o CSS e o JS de cada layout só valem com esse marcador.
 
 export const LAYOUTS = [
   { id: '1', name: 'Layout 1 — Clássico', hint: 'O de sempre, com as 7 abas embaixo (padrão).' },
-  { id: '2', name: 'Layout 2 — Moderno', hint: 'As mesmas telas com visual novo: barra flutuante, títulos que encolhem, fotos maiores e ações por deslizar.' },
-  { id: '3', name: 'Layout 3 — Repensado', hint: 'Tela Hoje com o que importa agora, área Você, botão + para anotar qualquer coisa e busca em tudo.' },
 ];
 
-// enquanto os layouts 2 e 3 estão em construção, o grupo "Aparência" fica escondido nos Ajustes
-// (dá para testar com ?layout=2 ou ?layout=3 no endereço). Vira true quando estiverem prontos.
-export const LAYOUTS_READY = true;
+// com um layout só, o grupo "Aparência" fica escondido nos Ajustes (não há o que escolher)
+export const LAYOUTS_READY = false;
 
 const KEY = 'agentonator.layout';
 const BAD_KEY = 'agentonator.layout.failed'; // o layout que não conseguiu abrir (para não ficar em laço)
 const NOTICE_KEY = 'agentonator.layout.fellBack'; // o layout que falhou e fez o app voltar ao 1 (para avisar uma vez)
+// "geração" da lista de layouts: quando a lista muda de sentido (a 27 tirou os Layouts 2 e 3 da 26), a escolha
+// gravada de antes volta para o 1 — assim um layout novo com o mesmo número nunca abre sem ter sido escolhido
+const GEN_KEY = 'agentonator.layout.gen';
+const GEN = '27';
+// chaves dos layouts que saíram (buscas recentes do Layout 3, dica de deslizar do Layout 2): apagadas uma vez
+const STALE_KEYS = ['agentonator.search.recent', 'agentonator.l2.swipeHint'];
 const ids = new Set(LAYOUTS.map((l) => l.id));
+
+function renewGeneration() {
+  if (localStorage.getItem(GEN_KEY) === GEN) return;
+  localStorage.setItem(KEY, '1');
+  localStorage.removeItem(BAD_KEY);
+  for (const k of STALE_KEYS) localStorage.removeItem(k);
+  localStorage.setItem(GEN_KEY, GEN);
+}
 
 /** layout escolhido neste aparelho ('1' se nada foi escolhido ou se o valor for inválido) */
 export function currentLayout() {
   try {
+    renewGeneration();
     const u = new URL(location.href);
     const q = u.searchParams.get('layout'); // saída de emergência: ?layout=1
     if (q != null) {
@@ -33,6 +44,7 @@ export function currentLayout() {
       try { history.replaceState(history.state, '', `${u.pathname}${u.search}${u.hash}`); } catch { /* sem history: segue */ }
     }
     const v = localStorage.getItem(KEY);
+    if (v && !ids.has(v)) { localStorage.setItem(KEY, '1'); return '1'; } // um layout que não existe mais: fica o 1
     return v && ids.has(v) ? v : '1';
   } catch {
     return '1';

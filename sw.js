@@ -1,16 +1,11 @@
 // Service worker: deixa o app funcionando offline e abrindo instantaneamente.
 // Estratégia: os arquivos do app vêm sempre do cache da versão instalada; versão nova = VERSION nova (instala tudo de uma vez).
-const VERSION = 'agentonator-v26.1';
+const VERSION = 'agentonator-v27';
 const ASSETS = [
   './',
   'index.html',
   'manifest.webmanifest',
   'css/app.css',
-  'css/layout2.css',
-  'css/layout3.css',
-  'css/layout3-today.css',
-  'css/layout3-search.css',
-  'css/layout3-gallery.css',
   'js/app.js',
   'js/conflicts.js',
   'js/db.js',
@@ -45,13 +40,6 @@ const ASSETS = [
   'js/cats.js',
   'js/audio.js',
   'js/layout.js',
-  'js/layout2.js',
-  'js/layout3.js',
-  'js/l3-gallery.js',
-  'js/capture.js',
-  'js/search.js',
-  'js/views/today.js',
-  'js/views/you.js',
   'icons/apple-touch-icon.png',
   'icons/icon-192.png',
   'icons/icon-512.png',

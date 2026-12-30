@@ -81,7 +81,7 @@ const up = () => new Promise((res) => { const t = () => http.get(BASE, () => res
 
     console.log('3) versão nova com a instalação interrompida');
     publish('teste-b');
-    const gone = path.join(SITE, 'css/layout3-gallery.css');
+    const gone = path.join(SITE, 'icons/favicon-32.png');
     fs.renameSync(gone, gone + '.x'); // um arquivo da lista falha (404): a instalação não termina
     l0 = loads;
     await checkUpdate(); await wait(2500);

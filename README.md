@@ -50,21 +50,6 @@ todas, a barra desliza para os lados (um esmaecido na borda mostra que tem mais)
 | **To do** | Tarefas em **categorias que você cria** (Livros, Cursos, Filmes…). Cada categoria é uma seção que abre e fecha tocando no nome, com um **+** para adicionar. Tarefa: título, **prazo** (opcional, com aviso de "vence hoje" / "atrasada"), observações (opcional), ★ favorita e ✓ feita. As feitas ficam guardadas em **Feitas** dentro de cada categoria (o histórico). Filtros (pendentes, feitas, favoritas, com prazo, atrasadas), busca e ordem; **⚙** muda a ordem das categorias, renomeia e exclui. **Subtarefas**: cada tarefa pode ter partes menores — **soltas** (padrão, em qualquer ordem) ou **em etapas** (cada uma só pode ser marcada depois da anterior; ↑ ↓ no cadastro mudam a ordem). Feita a última, a tarefa fica feita. |
 | **Notas** | **Diário e Notas**: notas em categorias que você cria (Filosofia, Trabalho, Vida pessoal…), com título, texto, **fotos** e **áudios** (gravados na hora pelo microfone: toque para gravar, toque para parar, ouça e **Usar**; até 10 min cada). Cada nota guarda **quando foi criada** e **quando foi editada** pela última vez. Ordem por categoria, **Diário** (mês a mês, pela data de criação), editadas recentemente ou A–Z; filtros por categoria e "com fotos". Fechar a nota deslizando grava o que foi escrito; **Cancelar** pergunta antes de descartar. |
 
-### Aparência (layouts)
-
-**Ajustes → Aparência** tem 3 jeitos de ver o mesmo app (desde a versão 26). Trocar só muda a tela: os dados são
-os mesmos em qualquer layout (nada é gravado, apagado ou mudado), e dá para voltar quando quiser, pelo mesmo lugar.
-A escolha vale para este aparelho.
-
-| Layout | Como é |
-|---|---|
-| **1 — Clássico** (padrão) | O de sempre, com as 7 abas embaixo. |
-| **2 — Moderno** | As mesmas 7 abas e telas, com visual novo: barra de abas flutuante, títulos grandes que encolhem ao rolar, **⚙** (Ajustes) no topo de todas as telas, fotos maiores no Explorar e **deslizar a linha para a esquerda** para marcar ★ 👍 ♥ ✓ (tocar na linha continua abrindo a ficha). |
-| **3 — Repensado** | Barra **Hoje · Agenda · + · Explorar · Você**. **Hoje**: o que está acontecendo agora (com **Terminei agora**), o que vem a seguir, **Ir para…** com um toque nas regiões, o resto do dia, tarefas, ideias de lugares para ir, sua semana e a última nota. **+** (no meio da barra): anotar qualquer coisa de um lugar só — Ir para, horário, visita, evento, compromisso, novo local, tarefa, nota ou áudio. **Explorar** em cartões grandes com a foto. **Você**: atalhos com números para Compromissos, Histórico, Resumo, To do, Notas e Ajustes (o **‹ Você** no canto de cima volta). **Busca em tudo** (lupa no Hoje e no Você): locais, regiões, eventos, agenda, compromissos, tarefas e notas. |
-
-Se um layout novo não conseguir abrir, o app volta sozinho para o Layout 1, com todos os dados. Saída de emergência
-no Safari: `?layout=1` no fim do endereço.
-
 ### Agenda
 - **Foto do local**: visitas e eventos mostram uma miniatura da foto do local no canto do bloco (quando o local tem
   foto e o bloco não está estreito). Em Afazeres a foto aparece à direita da linha.
@@ -282,14 +267,8 @@ node tests/v22.cjs               # 👍 Gostei / 👎 Não gostei; encurtar o vi
 node tests/v23.cjs               # filtro Avaliação, faixa de dias e rolagem contínua, "Ir para…", áudios
 node tests/v24.cjs               # idas ao local na lista (vezes, horas, última) e "Mais visitados"
 node tests/v25.cjs               # sem a aba Favoritos: os favoritos pelo filtro Avaliação do Explorar
-node tests/v26.cjs               # Aparência: trocar de layout sem mexer nos dados, ?layout, volta segura ao Layout 1
-APP_URL='http://localhost:8765/?layout=2' node tests/layout2.cjs   # Layout 2 (barra flutuante, títulos, deslizar)
-node tests/layout2-toques.cjs    # Layout 2: toques que não atravessam o vidro, espiada da dica, telas estreitas
+node tests/v27.cjs               # os Layouts 2 e 3 da 26 saíram: tudo volta ao Layout 1, sem mexer nos dados
 node tests/sw-update.cjs         # atualização com service worker de verdade (versão nova, interrompida, offline)
-node tests/layout3-nav.cjs       # Layout 3: barra com +, tela Você, "‹ Você", folha Adicionar
-node tests/layout3-today.cjs     # Layout 3: tela Hoje
-node tests/layout3-search.cjs    # Layout 3: busca em tudo
-node tests/layout3-gallery.cjs   # Layout 3: Explorar em cartões com foto
 ```
 
 Estrutura:
