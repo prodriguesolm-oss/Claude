@@ -12,8 +12,9 @@ export const LAYOUTS = [
   { id: '2', name: 'Layout 2 — Prático', hint: 'As mesmas 7 abas e telas, com atalhos onde você mais mexe, informação num olhar e cabeçalhos mais baixos, com ⚙ sempre no mesmo canto.' },
 ];
 
-// enquanto o Layout 2 está em construção, o grupo "Aparência" fica escondido no Layout 1 (dá para testar com ?layout=2)
-export const LAYOUTS_READY = false;
+// o grupo "Aparência" dos Ajustes (escolher o layout) aparece em qualquer layout desde a versão 28
+// (com false, ele só aparecia para quem já estava no Layout 2: enquanto o Layout 2 era construído)
+export const LAYOUTS_READY = true;
 
 const KEY = 'agentonator.layout';
 const BAD_KEY = 'agentonator.layout.failed'; // o layout que não conseguiu abrir (para não ficar em laço)

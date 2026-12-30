@@ -1,5 +1,5 @@
 // Versão 27 (iPhone emulado): os Layouts 2 e 3 da versão 26 saíram — fica o Layout 1, igual.
-//  - sem o grupo "Aparência" nos Ajustes (com um layout só, não há o que escolher);
+//  - nos Ajustes, o Layout 1 continua o escolhido (desde a 28, o grupo "Aparência" tem o Layout 2 novo, o Prático);
 //  - quem estava no 2 ou no 3 abre no 1, e a escolha antiga é apagada (um layout novo nunca abre sem ser escolhido);
 //  - ?layout=3 no endereço não abre mais nada diferente (e sai do endereço);
 //  - as chaves que só esses layouts usavam (buscas recentes, dica de deslizar) são apagadas;
@@ -62,8 +62,11 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   console.log('Ajustes');
   await page.locator('[data-view=agenda] [data-act=settings]').first().click(); await wait(700);
   const sheet = page.locator('#overlays .sheet-wrap.open').last();
-  assert(await sheet.locator('[data-layout-pick]').count() === 0 && !/Aparência/i.test(await sheet.innerText()), 'sem o grupo "Aparência" (um layout só: nada a escolher)');
-  assert(/Versão 27|versão 27/.test(await sheet.innerText()), 'Ajustes mostra a versão 27');
+  // (desde a 28, o grupo "Aparência" volta com o Layout 2 novo, o Prático — e o Layout 1 continua o escolhido)
+  const picks = await sheet.locator('[data-layout-pick]').evaluateAll((bs) => bs.map((b) => [b.dataset.layoutPick, !!b.querySelector('svg.accent, .accent')]));
+  assert(/Aparência/.test(await sheet.innerText()) && J(picks) === J([['1', true], ['2', false]]), `"Aparência": Layout 1 (marcado) e o Layout 2 novo ${J(picks)}`);
+  const ver = await page.evaluate(async () => (await import('./js/version.js')).APP_VERSION);
+  assert(Number(ver) >= 27 && new RegExp(`[Vv]ersão ${ver}`).test(await sheet.innerText()), `Ajustes mostra a versão ${ver}`);
   await page.screenshot({ path: path.join(SHOTS, '1-ajustes.png') });
   await sheet.locator('[data-sheet=left]').click(); await wait(500);
 

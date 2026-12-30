@@ -217,6 +217,31 @@ todas, a barra desliza para os lados (um esmaecido na borda mostra que tem mais)
   **não entram no Histórico** — ele guarda só locais e eventos.
 - Se algo não aconteceu, toque nele (na agenda ou no histórico) → **Não aconteceu**.
 
+### Aparência: Layout 2 — Prático (opcional, versão 28)
+Em **Ajustes → Aparência** dá para trocar entre o **Layout 1 — Clássico** (o de sempre, padrão) e o
+**Layout 2 — Prático**. Os dados são os mesmos nos dois; trocar não mexe em nada, e dá para voltar quando quiser.
+O Layout 2 mantém **as mesmas 7 abas, na mesma ordem**, e as mesmas telas. Muda o que há dentro delas:
+- **Agenda**: "■ Terminei" no próprio bloco que está acontecendo (e "✓ Fiz esta" na opção de Plano B que passou);
+  na ficha do bloco, as ações principais no topo (Feito, +15 min, +1 dia, Trocar pelo que fiz…), e ela fecha sozinha
+  quando o estado muda; no título do dia, quanto falta para o próximo ("Hoje · Trabalho em 40 min"), com ⚠ que leva
+  ao bloco sobreposto; "Adiantar" direto, sem menu; pontinho laranja na faixa de dias que têm sobreposição ou Plano B
+  para escolher; em Afazeres, ○ de um toque para marcar feito e "faltam 40 min" / "em 40 min".
+- **Atalhos** no menu de adicionar (horário vazio, botão + e "O que você fez nesse horário?"): as regiões do "Ir
+  para…", os locais mais visitados e os títulos que você repete — um toque já cria, com a duração de costume.
+- **Cabeçalhos mais baixos** (2 linhas) nas listas, com **🔍** e **⚙** sempre no mesmo canto; a ordenação fica no
+  começo da linha dos filtros.
+- **Filtro de antes**: sem nenhum filtro ligado, o último conjunto usado naquela lista aparece como um botão lilás
+  (🕘 "Não visitados · Aventura") e volta com um toque. Fica só neste aparelho, fora do backup.
+- **To do**: barra de nova tarefa presa acima do teclado (categoria, título e prazo num toque: Hoje, Amanhã, Sáb,
+  Próx. seg, Data…); o prazo de cada tarefa vira um botão; **Para já** (o que vence hoje ou está atrasado) e etiquetas
+  "1 atrasada" / "1 vence hoje" nas categorias, mesmo fechadas.
+- **Notas**: 🎙 ao lado do + grava uma **nota de voz** em 2 toques; no editor, 📷 e 🎙 ficam no alto.
+- **Resumo**: cabeçalho mais baixo ("Total ⇅" alterna Total → Por dia → Por dia útil) e, em cada linha, a comparação
+  com o período anterior ("▲ 3h30", "▼ 3h", "= igual").
+- **Cores com significado**: roxo = em breve / filtro ligado, vermelho = agora / atrasado, laranja = aviso / vence
+  hoje, lilás = "o app lembrou para você".
+Se o Layout 2 não conseguir abrir num iPhone, o app volta sozinho para o Layout 1 (com um aviso) — os dados ficam intactos.
+
 ## Seus dados
 
 - Ficam **somente no iPhone** (IndexedDB), funcionam offline e não são enviados para nenhum servidor.
@@ -268,6 +293,11 @@ node tests/v23.cjs               # filtro Avaliação, faixa de dias e rolagem c
 node tests/v24.cjs               # idas ao local na lista (vezes, horas, última) e "Mais visitados"
 node tests/v25.cjs               # sem a aba Favoritos: os favoritos pelo filtro Avaliação do Explorar
 node tests/v27.cjs               # os Layouts 2 e 3 da 26 saíram: tudo volta ao Layout 1, sem mexer nos dados
+node tests/l2-agenda.cjs         # Layout 2 — Prático: Agenda (■ Terminei, ficha, título do dia, atalhos, Adiantar)
+node tests/l2-afazeres.cjs       # Layout 2: Afazeres (○ de um toque, toque duplo, busca e filtro que voltam para perto de agora)
+node tests/l2-lists.cjs          # Layout 2: cabeçalhos de 2 linhas, 🔍 e ⚙, "filtro de antes"
+node tests/l2-tasks-notes.cjs    # Layout 2: To do (barra de nova tarefa, prazos, Para já) e Notas (nota de voz)
+node tests/l2-summary.cjs        # Layout 2: Resumo (Total ⇅, comparação com o período anterior)
 node tests/sw-update.cjs         # atualização com service worker de verdade (versão nova, interrompida, offline)
 ```
 
