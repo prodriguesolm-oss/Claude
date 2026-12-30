@@ -8,7 +8,7 @@
 import { state, updateSettings, undo, redo, canUndo, canRedo, onUndoChange, newUndoStep } from '../store.js';
 import { html, ic, setHTML, $, toast } from '../ui.js';
 import { fab } from '../widgets.js';
-import { openOccurrenceSheet, openAddChooser, openSettings, doExport } from '../sheets.js';
+import { openOccurrenceSheet, openAddChooser, openSettings, doExport, l2SheetQuiet } from '../sheets.js';
 import { moveWithConflicts } from '../conflicts.js';
 import { expand, occByKey, layoutColumns, colorOf, FREQ_LABEL } from '../schedule.js';
 import { offerPlanB, swipeRemove, findGap, openGapSheet, getGapHint, setGapHint, onGapHint, offerGapAfter } from '../reorg.js';
@@ -175,7 +175,8 @@ export function createAgendaView() {
     if (modeBtn) { setMode(modeBtn.dataset.mode); return; }
     if (t.closest('.ag-todos')) return; // a lista de Afazeres cuida dos próprios toques
     // Layout 2: logo depois de "Terminei" / "Fiz esta", o 2º toque não vira outra ação (pílula, ✕, bloco, horário vazio)
-    if (isL2() && performance.now() < l2QuietUntil && t.closest('.tl')) return;
+    // (e logo depois que um botão do topo da ficha a fechou: o toque repetido passaria pela ficha que sumiu)
+    if (isL2() && performance.now() < Math.max(l2QuietUntil, l2SheetQuiet.until) && t.closest('.tl')) return;
     const day = t.closest('[data-day]');
     if (day) { select(Number(day.dataset.day)); return; }
     const block = t.closest('[data-key]');
@@ -752,7 +753,7 @@ export function createAgendaView() {
     const placeById = new Map(state.places.map((p) => [p.id, p]));
     const l2 = isL2();
     const blocks = items.map((it) => {
-      if (l2) return blockL2(it, { y, vs, ve, now, placeById });
+      if (l2) return blockL2(it, { y, vs, ve, now, placeById, items });
       const o = it.o;
       const top = y(it.s);
       const h = Math.max(24, y(it.e) - top - 2);
@@ -805,7 +806,7 @@ export function createAgendaView() {
    * "✓ Fiz esta" na opção de Plano B que já passou e espera escolha. O botão some ao arrastar, redimensionar,
    * deslizar ou selecionar o bloco (CSS: .drag-mode / .sel). Redesenhado junto com a linha do tempo (a cada minuto).
    */
-  function blockL2(it, { y, vs, ve, now, placeById }) {
+  function blockL2(it, { y, vs, ve, now, placeById, items }) {
     const o = it.o;
     const top = y(it.s);
     const h = Math.max(24, y(it.e) - top - 2);
@@ -838,9 +839,20 @@ export function createAgendaView() {
     if (!act) return block;
     const label = act === 'finish' ? 'Terminei' : 'Fiz esta';
     const aria = act === 'finish' ? `Terminei agora: ${o.title}` : `Fiz esta opção: ${o.title}`;
-    // bloco baixinho de 15–25 min (desenhado com a altura mínima de 24 px): o botão cabe no próprio horário,
-    // sem cobrir o canto do bloco seguinte, que fica por cima da sobra (CSS: .short)
-    const bh = compact ? Math.min(h, y(it.e) - top) : h;
+    // bloco baixinho (desenhado com a altura mínima de 24 px): se outro bloco começa dentro dessa altura, na mesma
+    // faixa, o botão cabe até onde ele começa (sem cobrir o canto dele — CSS: .short); sem vizinho, usa a altura
+    // toda do bloco. Nunca menos de 15 px (num bloco de 5–10 min colado no seguinte, o ■ não vira um fiapo).
+    let room = h;
+    if (compact) {
+      const a0 = it.col / it.cols;
+      const a1 = (it.col + 1) / it.cols;
+      for (const jt of items) {
+        if (jt === it || jt.s <= it.s) continue;
+        if ((jt.col + 1) / jt.cols <= a0 + 1e-6 || jt.col / jt.cols >= a1 - 1e-6) continue; // outra faixa
+        room = Math.min(room, y(jt.s) - top);
+      }
+    }
+    const bh = compact ? Math.max(15, Math.min(h, room)) : h;
     // um div com papel de botão (o toque é tratado no onClick, como o dos blocos): um <button> de verdade "puxa"
     // para si os toques que caem perto dele (ajuste de toque do iPhone e do Chrome) — no canto do bloco vizinho
     // ou num horário vazio logo abaixo, o toque terminaria este bloco em vez de abrir o vizinho

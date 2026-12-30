@@ -823,6 +823,54 @@ async function seedPlantao() {
     await F.ctx.close();
   }
 
+  console.log('■ de bloco curto: sem nada logo depois, o botão usa a altura toda do bloco; colado no seguinte, nunca vira um fiapo');
+  for (const W of [393, 320]) {
+    // Café 12:15–12:30, livre até 13:30
+    const L = await open(W, { data: seedShort, arg: [15, 60] });
+    await L.scrollMin(11 * 60);
+    const lf = L.page.locator('.l2-bact [data-act=l2-finish]');
+    const lb = await rect(lf);
+    const lc = await rect(L.block('Café'));
+    assert(lb.h >= 23.5 && Math.abs(lb.t - lc.t) < 0.6 && Math.abs(lb.b - lc.b) < 0.6, `${W} pt: Café de 15 min sem vizinho: o ■ tem a altura do bloco (${lb.h.toFixed(1)} px)`);
+    for (const dy of [3, lb.h - 3]) {
+      await L.page.touchscreen.tap((lb.l + lb.r) / 2, lb.t + dy); await L.wait(800);
+      assert((await L.today())['Café'] === '12:15–12:20 done' && await anyOpen(L) === 0, `toque ${dy.toFixed(0)} px abaixo do topo do ■: termina o Café`);
+      await L.undo(); await L.wait(500);
+    }
+    await L.ctx.close();
+    // Café 12:15–12:25 colado na Reunião 12:25
+    const M = await open(W, { data: seedShort, arg: [10, 0] });
+    await M.scrollMin(11 * 60);
+    const mb = await rect(M.page.locator('.l2-bact [data-act=l2-finish]'));
+    const mc = await rect(M.block('Café'));
+    assert(Math.abs(mb.h - 15) < 0.6 && Math.abs(mb.t - mc.t) < 0.6, `${W} pt: Café de 10 min colado na Reunião: o ■ fica com 15 px (${mb.h.toFixed(1)} px), não com 10`);
+    await M.ctx.close();
+  }
+
+  console.log('Ficha: "■ Terminei" do topo e um 2º toque depois que a ficha sumiu (cai na pílula "Adiantar")');
+  for (const W of [393, 320]) {
+    for (const gap of [450, 550]) {
+      const G = await open(W, { data: seedTaps });
+      // (sem rolar: a posição em que a Agenda abre hoje — o "Adiantar" se desenha bem sob o botão da ficha)
+      await G.block('Almoço com a Ana').locator('.tl-b-t').click(); await G.wait(800);
+      const hc = await center(G.sheet().locator('.l2-ha[data-hero=finish]'));
+      await G.page.touchscreen.tap(hc.x, hc.y);
+      await G.page.waitForTimeout(gap);
+      const u2 = await under(G, hc);
+      await G.page.touchscreen.tap(hc.x, hc.y);
+      await G.wait(1200);
+      const d = await G.today();
+      assert(d['Almoço com a Ana'] === '12:00–12:20 done' && d.Trabalho === '13:00–17:00 planned' && d['Reunião'] === '17:00–18:00 planned' && await anyOpen(G) === 0,
+        `${W} pt, 2º toque ${gap} ms depois (sobre "${u2}"): só o Almoço termina ${JSON.stringify(d)}`);
+      if (gap === 550) {
+        assert(await G.page.locator('.tl-gap.l2-gap').count() === 1, '… o "Adiantar" continua lá');
+        await G.page.locator('.tl-gap.l2-gap [data-all="0"]').click(); await G.wait(800);
+        assert((await G.today()).Trabalho === '12:20–16:20 ongoing', 'passado o instante, a pílula responde ao toque');
+      }
+      await G.ctx.close();
+    }
+  }
+
   console.log('Atalho de avulso repetido: o mesmo avulso da última vez');
   {
     const P = await open(393, { data: seedPlantao });

@@ -210,6 +210,23 @@ async function seedMuitosLocais() { // Explorar com 30 locais: a lista filtrada 
       o = await A.today();
       assert(o.Museu === 'done' && !o['Praia [A]'] && !o.Praia && o['Jantar com os pais'] === 'planned', `${W} pt, Plano B: só o Museu fica feito (o Jantar com os pais, que subiu para o lugar, não)`);
       await A.ctx.close();
+      // c) rajada: o dedo bate 4 vezes (200 ms) ou 3 vezes devagar (350 ms) — cada toque ignorado estica a espera
+      for (const [n, gap] of [[4, 200], [5, 150], [3, 350]]) {
+        A = await open(W, { data: seedPendentes });
+        await A.toTodos();
+        await A.facet('.ag-todos', 'status', 'Pendentes');
+        c = await A.center(A.row('Dentista').locator('[data-l2-ck]'));
+        for (let i = 0; i < n; i++) { await A.page.touchscreen.tap(c.x, c.y); if (i < n - 1) await A.page.waitForTimeout(gap); }
+        await A.wait(1200);
+        o = await A.today();
+        assert(o.Dentista === 'done' && o.Jantar === 'planned' && o.Cinema === 'planned' && await A.sheet().count() === 0, `${W} pt, ${n} toques a cada ${gap} ms: só o Dentista fica feito ${JSON.stringify(o)}`);
+        // passada a espera, outro ○ vale normalmente
+        c = await A.center(A.row('Jantar').locator('[data-l2-ck]'));
+        await A.page.touchscreen.tap(c.x, c.y); await A.wait(900);
+        o = await A.today();
+        assert(o.Jantar === 'done' && o.Cinema === 'planned', '… e, passada a espera, o ○ do Jantar vale');
+        await A.ctx.close();
+      }
     });
   }
 

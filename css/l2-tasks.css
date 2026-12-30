@@ -20,6 +20,9 @@ html[data-layout="2"] .l2-due {
   max-width: calc(100% - 14px); margin: 0 7px; font-size: 13px; font-weight: 600; transition: transform .15s;
 }
 html[data-layout="2"] .l2-due .l2-num { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* telas estreitas: a 10 dias ou mais, a data sai do prazo ("em 200 dias"; ela continua no menuzinho e no aria-label) —
+   melhor que cortar no meio dela ("em 200 dias · 26 …") */
+@media (max-width: 360px) { html[data-layout="2"] .l2-due.far .l2-due-d { display: none; } }
 html[data-layout="2"] .l2-due::before {
   content: ""; position: absolute; z-index: -1; left: -7px; right: -7px; top: calc(50% - 10px); height: 20px;
   border-radius: 10px; background: var(--fill2); transition: background .15s;

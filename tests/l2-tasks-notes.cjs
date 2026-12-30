@@ -913,7 +913,8 @@ const TAG = 'M3 12.6V4.5';
       assert(!taller.length, `nenhuma linha mais alta que no Layout 1: ${J(Object.keys(a).map((k) => `${k} ${a[k].h}/${b[k].h}`))}`);
       if (w === 393) {
         assert(b['Viagem a Paraty'].h === 64 && b['Mudança'].h === 64 && b.Festa.h === 64 && b.Mala.h === 64 && b['Ontem mesmo'].h === 64, 'em 393 pt elas ficam com 64 px, como no Layout 1');
-        assert(b['Viagem a Paraty'].due === 'em 20 dias' && b.Festa.due === 'em 3 dias' && b.Mala.due === 'amanhã' && b.Reforma.due === 'atrasada', `com subtarefas, só o essencial à vista: ${J([b['Viagem a Paraty'].due, b.Festa.due, b.Mala.due, b.Reforma.due])}`);
+        // (sempre mais curto que o texto do Layout 1: a mais de 3 dias, só a data — "19 jan" × "até 19 jan 2027")
+        assert(b['Viagem a Paraty'].due === '19 jan' && b['Mudança'].due === '13 fev' && b.Festa.due === 'em 3 dias' && b.Mala.due === 'amanhã' && b.Reforma.due === 'atrasada', `com subtarefas, só o essencial à vista: ${J([b['Viagem a Paraty'].due, b['Mudança'].due, b.Festa.due, b.Mala.due, b.Reforma.due])}`);
         assert(b['Viagem a Paraty'].aria === 'Prazo: em 20 dias · 19 jan (tocar para mudar)' && b.Reforma.aria === 'Prazo: atrasada · 12 dias (tocar para mudar)', 'o texto completo fica no aria-label');
         assert(b['Renovar passaporte'].due === 'em 61 dias · 1 mar', 'sem subtarefas, o texto inteiro ("em 61 dias · 1 mar")');
         await l2.page.locator('[data-view=tasks] .trow:not(.tsub)', { hasText: 'Viagem a Paraty' }).locator('.l2-due').click(); await wait(l2.page, 300);
@@ -922,6 +923,61 @@ const TAG = 'M3 12.6V4.5';
         await shot(l2.page, 'rev-altura-393');
       }
       await l2.ctx.close();
+    }
+  }
+
+  // --- altura no meio do ano (prazos no mesmo ano: o Layout 1 mostra "até 18 jun", curto) e o prazo em 320 pt ---
+  if (want('altura')) {
+    const TIME = '2027-03-10T10:00:00-03:00';
+    const seedMid = async (page) => {
+      await page.evaluate(async () => {
+        const s = await import('./js/store.js'); const t = await import('./js/time.js');
+        await s.updateSettings({ installHintDismissed: true, lastBackupAt: Date.now() });
+        const T = t.startOfDay(Date.now()); const dk = (d) => t.dateKey(t.addDays(T, d));
+        const c = await s.saveCat({ scope: 'task', name: 'Cursos' });
+        for (const [title, d, n, steps, done] of [['Curso A', 100, 2, true, 0], ['Curso B', 150, 2, true, 0], ['Curso D', 41, 2, true, 0],
+          ['Lista longa', 99, 12, false, 3], ['Etapas longas', 200, 12, true, 0], ['Perto', 4, 3, false, 0], ['Longe', 400, 2, true, 0]]) {
+          const x = await s.saveTaskTree({ title, catId: c.id, due: dk(d) }, Array.from({ length: n }, (_, i) => ({ title: `M${i + 1}` })), steps);
+          if (done) await s.applyTaskChanges(s.state.tasks.filter((y) => y.parentId === x.id).slice(0, done).map((y) => ({ id: y.id, done: true })));
+        }
+        await s.saveTask({ title: 'Sem subs 200', catId: c.id, due: dk(200) });
+        await s.saveTask({ title: 'Sem subs 10', catId: c.id, due: dk(10) });
+        await s.saveTask({ title: 'Sem subs 9', catId: c.id, due: dk(9) });
+      });
+      await page.reload({ waitUntil: 'networkidle' }); await wait(page, 500);
+    };
+    for (const w of [393, 375, 320]) {
+      console.log(`Revisão: linhas com subtarefas × Layout 1, prazos no mesmo ano (${w} pt)`);
+      for (const collapse of [false, true]) {
+        const l1 = await open(w, 1000, { layout: '1', time: TIME });
+        await seedMid(l1.page);
+        if (collapse) { await l1.page.evaluate(async () => { const s = await import('./js/store.js'); for (const t of s.state.tasks.filter((x) => !x.parentId)) await s.setTaskCollapsed(t.id, true); }); }
+        await tab(l1.page, 'tasks');
+        const a = await rowInfo(l1.page);
+        await l1.ctx.close();
+        const l2 = await open(w, 1000, { time: TIME });
+        await seedMid(l2.page);
+        if (collapse) { await l2.page.evaluate(async () => { const s = await import('./js/store.js'); for (const t of s.state.tasks.filter((x) => !x.parentId)) await s.setTaskCollapsed(t.id, true); }); }
+        await tab(l2.page, 'tasks');
+        const b = await rowInfo(l2.page);
+        const taller = Object.keys(a).filter((k) => b[k].h > a[k].h);
+        assert(!taller.length, `${collapse ? 'fechadas' : 'abertas'}: nenhuma linha mais alta que no Layout 1: ${J(Object.keys(a).map((k) => `${k} ${a[k].h}/${b[k].h} «${b[k].due}»`))}`);
+        if (!collapse) {
+          const cut = await l2.page.locator('[data-view=tasks] .l2-due .l2-num').evaluateAll((ns) => ns.filter((n) => n.scrollWidth > n.clientWidth + 0.5).map((n) => n.innerText));
+          assert(!cut.length, `nenhum prazo cortado no meio: ${J(cut)}`);
+          if (w === 393) {
+            assert(b['Curso A'].due === '18 jun' && b['Curso A'].h === 64, `"0/2 etapas · 18 jun" numa linha só (64 px): ${J(b['Curso A'])}`);
+            assert(b['Longe'].due === '13 abr 2028', `a um ano ou mais, com o ano: ${J(b['Longe'].due)}`);
+            assert(b['Sem subs 200'].due === 'em 200 dias · 26 set', `sem subtarefas, o texto inteiro em 393 pt: ${J(b['Sem subs 200'].due)}`);
+          }
+          if (w === 320) {
+            assert(b['Sem subs 200'].due === 'em 200 dias' && b['Sem subs 10'].due === 'em 10 dias', `em 320 pt, a 10 dias ou mais, a data sai (sem cortar no meio): ${J([b['Sem subs 200'].due, b['Sem subs 10'].due])}`);
+            assert(b['Sem subs 9'].due === 'em 9 dias · 19 mar', `a menos de 10 dias, cabe inteiro: ${J(b['Sem subs 9'].due)}`);
+            assert(b['Sem subs 200'].aria === 'Prazo: em 200 dias · 26 set (tocar para mudar)', 'a data continua no aria-label');
+          }
+        }
+        await l2.ctx.close();
+      }
     }
   }
 

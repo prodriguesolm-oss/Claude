@@ -227,6 +227,15 @@ export function openOccurrenceSheet(key) {
 }
 
 // ---------- Layout 2: ações do momento no topo da ficha ----------
+
+/**
+ * Até quando (performance.now) a linha do tempo da Agenda ignora toques depois que um botão do topo fechou a
+ * ficha: no toque repetido, o próximo toque passaria pela ficha que acabou de sumir e cairia no que se
+ * redesenhou embaixo (a pílula "Adiantar", outro bloco). Lido pela Agenda (Layout 2).
+ */
+export const l2SheetQuiet = { until: 0 };
+const SHEET_GONE = 360; // ms: a ficha some da tela (ui.js, openSheet → close)
+const SHEET_QUIET = 450; // ms depois disso
 // 1 a 3 botões grandes dentro do cartão colorido, conforme o momento. Cada um faz exatamente o que o item
 // igual da ficha faz (com as mesmas perguntas de conflito). Os que mudam o estado fecham a ficha
 // (para ver o bloco mudar na agenda); +15 e +1 dia deixam a ficha aberta (o horário do topo atualiza).
@@ -265,6 +274,7 @@ async function heroActL2(btn, key, ctl) {
     else if (act === 'undo') await setOccStatus(occ, 'planned');
     else return;
     haptic();
+    l2SheetQuiet.until = performance.now() + SHEET_GONE + SHEET_QUIET;
     ctl.close();
   } finally {
     ctl.l2Busy = false;

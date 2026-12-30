@@ -12,7 +12,7 @@ import { viewHeader, starBtn, switchCell, textCell, segHTML, bindFormWidgets } f
 import { catsOf, dueInfo, sortPending, sortDone, daysToDue, isTopTask, subtasksOf, progressOf, nextStep, blockerOf, effectiveDue, doneChanges, urgencyOf, urgencyCounts, dueInfoNear } from '../tasks.js';
 import { openCatManager, createCat } from '../cats.js';
 import { matchScore, haptic, collator } from '../util.js';
-import { DAY, dateKey, dayLabel, fmtDateShort, fmtDayLong, fmtHM } from '../time.js';
+import { DAY, dateKey, dayLabel, fmtDateShort, fmtDayLong, fmtHM, MONTHS_SHORT, parseDateKey } from '../time.js';
 import { isL2 } from '../layout.js';
 import { openTaskBar, openDueMenu } from '../l2-taskbar.js';
 
@@ -38,15 +38,30 @@ const catsBtnL2 = () => html`<button type="button" class="icon-btn l2-ic l2-cats
 
 /** o prazo vira um botão (abre o menuzinho do prazo); só quando é o prazo da própria tarefa.
  *  `label`: o texto à vista (mais curto numa tarefa com subtarefas); o completo fica no aria-label */
-const dueBtnL2 = (id, di, label = di.label) => html`<button type="button" class="tdue ${di.tone} l2-due" data-act="due-menu" data-id="${id}" aria-haspopup="menu" aria-label="Prazo: ${di.label} (tocar para mudar)">${ic('clock', 'i xxs')} <span class="l2-num">${label}</span></button>`;
+const dueBtnL2 = (id, di, label = di.label) => {
+  // "em 200 dias · 26 set": a data num pedaço à parte — em telas estreitas (≤ 360 pt), a 10 dias ou mais, ela sai
+  // (CSS: .far) e fica "em 200 dias", em vez de o texto terminar cortado no meio da data ("em 200 dias · 26 …")
+  const cut = label === di.label ? label.indexOf(' · ') : -1;
+  const text = cut > 0 ? html`${label.slice(0, cut)}<span class="l2-due-d">${label.slice(cut)}</span>` : label;
+  return html`<button type="button" class="tdue ${di.tone} l2-due ${cut > 0 && di.n >= 10 ? 'far' : ''}" data-act="due-menu" data-id="${id}" aria-haspopup="menu" aria-label="Prazo: ${di.label} (tocar para mudar)">${ic('clock', 'i xxs')} <span class="l2-num">${text}</span></button>`;
+};
 
 /**
- * Numa tarefa com subtarefas o prazo divide a linha com o progresso ("0/3"), e o botão do prazo é mais largo que o
- * texto do Layout 1: à vista fica só o essencial — "em 20 dias" (no lugar de "em 20 dias · 19 jan" e de "vence em
- * 3 dias"), "amanhã", "hoje", "atrasada" —, para a linha não passar para baixo e crescer (e caber na coluna em
- * 320 pt). O texto completo continua no aria-label; a data, no menuzinho do prazo.
+ * Numa tarefa com subtarefas o prazo divide a linha com o progresso ("0/3"), e o botão do prazo tem 14 px de fundo a
+ * mais que o texto do Layout 1. À vista fica só o essencial, sempre mais curto que o texto do Layout 1 na mesma
+ * situação — assim a linha nunca passa para baixo quando no Layout 1 ela cabe (e nunca fica mais alta):
+ * "atrasada" (× "atrasada · 2 dias"), "hoje" / "amanhã" / "em 3 dias" (× "vence …"), e, a mais de 3 dias, só a data
+ * "18 jun" (× "até 18 jun"; o ano a um ano ou mais de distância, como no resto do Layout 2). O texto completo
+ * continua no aria-label e no menuzinho do prazo.
  */
-const dueShortL2 = (di) => (di.n < 0 ? 'atrasada' : di.n === 0 ? 'hoje' : di.n === 1 ? 'amanhã' : `em ${di.n} dias`);
+function dueShortL2(di, due) {
+  if (di.n < 0) return 'atrasada';
+  if (di.n === 0) return 'hoje';
+  if (di.n === 1) return 'amanhã';
+  if (di.n <= 3) return `em ${di.n} dias`;
+  const d = parseDateKey(due);
+  return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}${di.n >= 365 ? ` ${d.getFullYear()}` : ''}`;
+}
 
 /**
  * etiqueta da categoria: "1 atrasada" (vermelha) ou "1 vence hoje" (laranja) — aparece também com ela fechada.
@@ -106,7 +121,7 @@ export function taskRow(t, now = Date.now()) {
   // Layout 2: o prazo da própria tarefa vira botão (o que vem de uma etapa continua texto: o toque abre a tarefa)
   const meta = t.done
     ? html`<span class="tdue done">${ic('check', 'i xxs')} ${doneLabel(t, now)}</span>`
-    : di ? (l2 && t.due ? dueBtnL2(t.id, di, subs.length ? dueShortL2(di) : di.label) : html`<span class="tdue ${di.tone}">${ic('clock', 'i xxs')} ${di.label}</span>`) : '';
+    : di ? (l2 && t.due ? dueBtnL2(t.id, di, subs.length ? dueShortL2(di, dueOf(t)) : di.label) : html`<span class="tdue ${di.tone}">${ic('clock', 'i xxs')} ${di.label}</span>`) : '';
   const prog = subs.length ? html`<span class="tprog ${pr.done === pr.total ? 'full' : ''}">${ic(t.steps ? 'steps' : 'checklist', 'i xxs')} ${pr.done}/${pr.total}${t.steps ? ' etapas' : ''}</span>` : '';
   const open = subs.length && !t.subCollapsed && !t.done;
   return html`<div class="row trow ${t.done ? 'done' : ''} ${subs.length ? 'has-subs' : ''}" data-act="open-task" data-id="${t.id}" role="button" tabindex="0">
