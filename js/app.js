@@ -9,6 +9,7 @@ import { createSummaryView } from './views/summary.js';
 import { createTasksView } from './views/tasks.js';
 import { createNotesView } from './views/notes.js';
 import { applyLayout, fallBackToClassic, setLayout, layoutOpened, takeFallbackNotice } from './layout.js';
+import { initLayout2 } from './l2.js';
 
 const TABS = [
   { id: 'agenda', label: 'Agenda', icon: 'calendar', make: createAgendaView },
@@ -21,7 +22,7 @@ const TABS = [
 ];
 let LAYOUT = '1';
 // cada layout além do 1 registra aqui como se monta (o Layout 1 não precisa de nada)
-const LAYOUT_INIT = {};
+const LAYOUT_INIT = { 2: initLayout2 };
 
 const views = new Map(); // id -> { view, el, dirty }
 let current = null;

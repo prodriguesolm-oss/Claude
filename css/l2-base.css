@@ -1,0 +1,30 @@
+/* Layout 2 — Prático: base comum (cores com significado, botões e atalhos no mesmo jeito em todas as telas).
+   Tudo aqui só vale com html[data-layout="2"]. As outras folhas l2-*.css são de cada tela. */
+html[data-layout="2"] {
+  --l2-radius: 14px;
+  --l2-soon: var(--accent);                  /* em breve (roxo) */
+  --l2-now: var(--red);                      /* agora / atrasado (vermelho) */
+  --l2-warn: var(--orange);                  /* atenção (laranja) */
+  --l2-info: var(--text2);                   /* informação (cinza) */
+  --l2-hint-bg: rgba(142, 140, 255, .16);    /* "o app lembrou para você": atalhos, filtro de antes */
+  --l2-hint-fg: #c9c8ff;
+  --l2-glass: rgba(28, 28, 30, .86);         /* peças que flutuam por cima da tela */
+  --l2-glass-line: rgba(255, 255, 255, .1);
+}
+/* botão redondo de cabeçalho (⚙, 🔍, …): 34px, com área de toque de 44px */
+html[data-layout="2"] .l2-ic {
+  position: relative; flex: none; width: 34px; height: 34px; border-radius: 17px;
+  display: grid; place-items: center; background: var(--fill2); color: var(--accent);
+}
+html[data-layout="2"] .l2-ic::after { content: ""; position: absolute; inset: -5px; }
+html[data-layout="2"] .l2-ic .i { width: 19px; height: 19px; }
+/* atalho (algo que o app lembrou): sempre do mesmo jeito, redondo, lilás claro */
+html[data-layout="2"] .l2-chip {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; height: 32px; padding: 0 12px; border-radius: 16px;
+  background: var(--l2-hint-bg); color: var(--l2-hint-fg); font-size: 14px; font-weight: 600; white-space: nowrap;
+}
+html[data-layout="2"] .l2-chip .i { width: 16px; height: 16px; }
+html[data-layout="2"] .l2-num { font-variant-numeric: tabular-nums; }
+html[data-layout="2"] .l2-soon { color: var(--l2-soon); }
+html[data-layout="2"] .l2-now { color: var(--l2-now); }
+html[data-layout="2"] .l2-warn { color: var(--l2-warn); }

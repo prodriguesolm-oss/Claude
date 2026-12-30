@@ -31,6 +31,17 @@ for (const f of files) {
 }
 console.log(bad ? `${bad} importação(ões) quebrada(s)` : '✓ importações: todas existem');
 
+// 2b) ícones: nenhum nome repetido (um ícone novo com o nome de um que já existe trocaria o desenho do antigo
+//     em todo o app — aconteceu com "history", que é o ícone da aba Histórico)
+{
+  const src = readFileSync(join(root, 'js/icons.js'), 'utf8');
+  const names = [...src.matchAll(/^\s{2}([A-Za-z0-9_]+):\s*'/gm)].map((m) => m[1]);
+  const dup = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
+  for (const n of dup) console.log(`✗ js/icons.js: o ícone "${n}" aparece mais de uma vez (o último apaga o primeiro)`);
+  bad += dup.length;
+  console.log(dup.length ? '✗ ícones repetidos' : `✓ ícones: ${names.length}, nenhum repetido`);
+}
+
 // 3) offline: todo arquivo que o app carrega (a partir de index.html e js/app.js) está na lista ASSETS do sw.js,
 //    e todo item da lista existe — o service worker instala a versão inteira de uma vez (um que falte quebra o offline)
 {

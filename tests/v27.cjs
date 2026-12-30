@@ -1,7 +1,7 @@
 // Versão 27 (iPhone emulado): os Layouts 2 e 3 da versão 26 saíram — fica o Layout 1, igual.
 //  - sem o grupo "Aparência" nos Ajustes (com um layout só, não há o que escolher);
 //  - quem estava no 2 ou no 3 abre no 1, e a escolha antiga é apagada (um layout novo nunca abre sem ser escolhido);
-//  - ?layout=2 / ?layout=3 no endereço não abrem mais nada diferente (e saem do endereço);
+//  - ?layout=3 no endereço não abre mais nada diferente (e sai do endereço);
 //  - as chaves que só esses layouts usavam (buscas recentes, dica de deslizar) são apagadas;
 //  - nenhum dado muda em nada disso.
 // Uso: python3 -m http.server 8765  (na raiz do projeto)  e depois:  node tests/v27.cjs
@@ -68,7 +68,7 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   await sheet.locator('[data-sheet=left]').click(); await wait(500);
 
   console.log('?layout no endereço');
-  for (const n of ['2', '3']) {
+  for (const n of ['3', '9']) { // (o "2" agora é o Layout 2 novo, o Prático: ele só abre se escolhido)
     const u = new URL(APP_URL); u.searchParams.set('layout', n);
     await page.goto(u.toString(), { waitUntil: 'networkidle' }); await wait(600);
     assert(await layout() === '1' && J(await tabs()) === J(STD) && !(await page.evaluate(() => location.search.includes('layout'))), `?layout=${n}: continua o Layout 1 (e o endereço fica limpo)`);

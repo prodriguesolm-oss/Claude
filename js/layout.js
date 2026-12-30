@@ -1,15 +1,18 @@
 // Layouts do app: o mesmo app e os mesmos dados, com "molduras" diferentes.
 //  - Layout 1 — Clássico: o de sempre (padrão). Nada muda nele.
-// (Os Layouts 2 e 3 da versão 26 saíram na 27, a pedido; um Layout 2 novo, meio-termo, está sendo feito.)
+//  - Layout 2 — Prático: as mesmas 7 abas, na mesma ordem e no mesmo lugar; o que muda é dentro das telas
+//    (atalhos onde você mais mexe, informação num olhar, cabeçalhos mais baixos com ⚙ e 🔍 em todas).
+// (Os Layouts 2 e 3 da versão 26 saíram na 27, a pedido; este Layout 2 é outro, o "meio-termo".)
 // A escolha é só uma preferência deste aparelho: fica no localStorage e NUNCA toca no banco de dados
 // (trocar de layout não grava, não apaga e não muda nenhum dado). O <html> recebe data-layout="1|2|3"
 // antes de desenhar a tela; o CSS e o JS de cada layout só valem com esse marcador.
 
 export const LAYOUTS = [
   { id: '1', name: 'Layout 1 — Clássico', hint: 'O de sempre, com as 7 abas embaixo (padrão).' },
+  { id: '2', name: 'Layout 2 — Prático', hint: 'As mesmas 7 abas e telas, com atalhos onde você mais mexe, informação num olhar e cabeçalhos mais baixos (⚙ e 🔍 em todas).' },
 ];
 
-// com um layout só, o grupo "Aparência" fica escondido nos Ajustes (não há o que escolher)
+// enquanto o Layout 2 está em construção, o grupo "Aparência" fica escondido no Layout 1 (dá para testar com ?layout=2)
 export const LAYOUTS_READY = false;
 
 const KEY = 'agentonator.layout';
@@ -103,3 +106,5 @@ export function takeFallbackNotice() {
 }
 
 export const isLayout = (id) => document.documentElement.dataset.layout === id;
+/** o Layout 2 está ligado? (todo código do Layout 2 em arquivos compartilhados fica atrás disto) */
+export const isL2 = () => document.documentElement.dataset.layout === '2';
