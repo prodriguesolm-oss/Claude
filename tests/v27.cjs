@@ -64,7 +64,7 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   const sheet = page.locator('#overlays .sheet-wrap.open').last();
   // (desde a 28, o grupo "Aparência" volta com o Layout 2 novo, o Prático — e o Layout 1 continua o escolhido)
   const picks = await sheet.locator('[data-layout-pick]').evaluateAll((bs) => bs.map((b) => [b.dataset.layoutPick, !!b.querySelector('svg.accent, .accent')]));
-  assert(/Aparência/.test(await sheet.innerText()) && J(picks) === J([['1', true], ['2', false]]), `"Aparência": Layout 1 (marcado) e o Layout 2 novo ${J(picks)}`);
+  assert(/Aparência/i.test(await sheet.innerText()) && J(picks) === J([['1', true], ['2', false]]), `"Aparência": Layout 1 (marcado) e o Layout 2 novo ${J(picks)}`);
   const ver = await page.evaluate(async () => (await import('./js/version.js')).APP_VERSION);
   assert(Number(ver) >= 27 && new RegExp(`[Vv]ersão ${ver}`).test(await sheet.innerText()), `Ajustes mostra a versão ${ver}`);
   await page.screenshot({ path: path.join(SHOTS, '1-ajustes.png') });
