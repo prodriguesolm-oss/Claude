@@ -235,7 +235,7 @@ export function openOccurrenceSheet(key) {
  */
 export const l2SheetQuiet = { until: 0 };
 const SHEET_GONE = 360; // ms: a ficha some da tela (ui.js, openSheet → close)
-const SHEET_QUIET = 450; // ms depois disso
+const SHEET_QUIET = 250; // ms depois disso (o toque repetido cai antes; um toque de propósito, depois de ver a tela, não)
 // 1 a 3 botões grandes dentro do cartão colorido, conforme o momento. Cada um faz exatamente o que o item
 // igual da ficha faz (com as mesmas perguntas de conflito). Os que mudam o estado fecham a ficha
 // (para ver o bloco mudar na agenda); +15 e +1 dia deixam a ficha aberta (o horário do topo atualiza).

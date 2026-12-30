@@ -121,7 +121,9 @@ export function taskRow(t, now = Date.now()) {
   // Layout 2: o prazo da própria tarefa vira botão (o que vem de uma etapa continua texto: o toque abre a tarefa)
   const meta = t.done
     ? html`<span class="tdue done">${ic('check', 'i xxs')} ${doneLabel(t, now)}</span>`
-    : di ? (l2 && t.due ? dueBtnL2(t.id, di, subs.length ? dueShortL2(di, dueOf(t)) : di.label) : html`<span class="tdue ${di.tone}">${ic('clock', 'i xxs')} ${di.label}</span>`) : '';
+    : di ? (l2 && t.due ? dueBtnL2(t.id, di, subs.length ? dueShortL2(di, dueOf(t)) : di.label)
+      // (o prazo que vem de uma subtarefa continua texto — o toque abre a tarefa —, mas também curto no Layout 2)
+      : html`<span class="tdue ${di.tone}">${ic('clock', 'i xxs')} ${l2 && subs.length ? dueShortL2(di, dueOf(t)) : di.label}</span>`) : '';
   const prog = subs.length ? html`<span class="tprog ${pr.done === pr.total ? 'full' : ''}">${ic(t.steps ? 'steps' : 'checklist', 'i xxs')} ${pr.done}/${pr.total}${t.steps ? ' etapas' : ''}</span>` : '';
   const open = subs.length && !t.subCollapsed && !t.done;
   return html`<div class="row trow ${t.done ? 'done' : ''} ${subs.length ? 'has-subs' : ''}" data-act="open-task" data-id="${t.id}" role="button" tabindex="0">
@@ -144,7 +146,7 @@ function subRow(parent, subs, st, i, now) {
       : parent.steps ? html`<span class="tstep">${i + 1}</span>` : ic('checkCircle', 'i');
   return html`<div class="row trow tsub ${st.done ? 'done' : ''} ${blocker ? 'locked' : ''}" data-act="open-task" data-id="${st.id}" role="button" tabindex="0">
     <button type="button" class="tchk ${st.done ? 'on' : ''}" data-act="task-done" data-id="${st.id}" aria-label="${st.done ? 'Desmarcar' : blocker ? `Depois de ${blocker.title}` : 'Marcar como feita'}" aria-pressed="${st.done ? 'true' : 'false'}">${mark}</button>
-    <div class="row-main"><div class="row-title">${st.title}</div>${blocker || di || st.done ? html`<div class="row-sub">${blocker ? html`<span class="tlock">depois de “${blocker.title}”</span>` : ''}${st.done ? html`<span class="tdue done">${ic('check', 'i xxs')} ${doneLabel(st, now)}</span>` : di ? (l2 ? dueBtnL2(st.id, di) : html`<span class="tdue ${di.tone}">${ic('clock', 'i xxs')} ${di.label}</span>`) : ''}</div>` : ''}</div>
+    <div class="row-main"><div class="row-title">${st.title}</div>${blocker || di || st.done ? html`<div class="row-sub">${blocker ? html`<span class="tlock">depois de “${blocker.title}”</span>` : ''}${st.done ? html`<span class="tdue done">${ic('check', 'i xxs')} ${doneLabel(st, now)}</span>` : di ? (l2 ? dueBtnL2(st.id, di, blocker ? dueShortL2(di, st.due) : di.label) : html`<span class="tdue ${di.tone}">${ic('clock', 'i xxs')} ${di.label}</span>`) : ''}</div>` : ''}</div>
   </div>`;
 }
 

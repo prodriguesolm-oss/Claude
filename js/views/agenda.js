@@ -752,8 +752,26 @@ export function createAgendaView() {
 
     const placeById = new Map(state.places.map((p) => [p.id, p]));
     const l2 = isL2();
+
+    // depois de encurtar algo: botão "Adiantar" dentro do espaço que ficou livre (some ao usar ou fechar)
+    let gapBtn = '';
+    let gapTop = null; // (Layout 2: o ■ de um bloco baixinho não pode ficar por cima da pílula)
+    const gh = getGapHint();
+    if (gh && gh.from >= vs && gh.from < ve) {
+      const g = findGap(gh.from, { excludeKey: gh.excludeKey });
+      if (g && g.from === gh.from) {
+        // logo abaixo do que foi encurtado (blocos curtos têm altura mínima de 24px), alinhado à direita
+        const prev = g.occs.find((o) => o.key === gh.excludeKey);
+        const prevBottom = prev ? y(Math.max(prev.start, vs)) + Math.max(24, y(prev.end) - y(Math.max(prev.start, vs)) - 2) : y(g.from);
+        const room = y(g.next.start) - prevBottom;
+        const top = prevBottom + Math.max(3, (room - 32) / 2);
+        gapTop = top;
+        gapBtn = l2 ? gapPillL2(g, top) : html`<div class="tl-gap" style="top:${top}px"><button type="button" class="tl-gap-go" data-act="gap">${ic('arrowUp', 'i xs')} Adiantar <small>· ${fmtDur(g.gap / MIN)} livres</small></button><button type="button" class="tl-gap-x" data-act="gap-close" aria-label="Deixar o espaço">${ic('x', 'i xs')}</button></div>`;
+      }
+    }
+
     const blocks = items.map((it) => {
-      if (l2) return blockL2(it, { y, vs, ve, now, placeById, items });
+      if (l2) return blockL2(it, { y, vs, ve, now, placeById, items, gapTop });
       const o = it.o;
       const top = y(it.s);
       const h = Math.max(24, y(it.e) - top - 2);
@@ -777,21 +795,6 @@ export function createAgendaView() {
 
     const nowLine = now >= vs && now < ve ? html`<div class="tl-now" style="top:${y(now)}px"><span>${fmtHM(now)}</span></div>` : '';
 
-    // depois de encurtar algo: botão "Adiantar" dentro do espaço que ficou livre (some ao usar ou fechar)
-    let gapBtn = '';
-    const gh = getGapHint();
-    if (gh && gh.from >= vs && gh.from < ve) {
-      const g = findGap(gh.from, { excludeKey: gh.excludeKey });
-      if (g && g.from === gh.from) {
-        // logo abaixo do que foi encurtado (blocos curtos têm altura mínima de 24px), alinhado à direita
-        const prev = g.occs.find((o) => o.key === gh.excludeKey);
-        const prevBottom = prev ? y(Math.max(prev.start, vs)) + Math.max(24, y(prev.end) - y(Math.max(prev.start, vs)) - 2) : y(g.from);
-        const room = y(g.next.start) - prevBottom;
-        const top = prevBottom + Math.max(3, (room - 32) / 2);
-        gapBtn = l2 ? gapPillL2(g, top) : html`<div class="tl-gap" style="top:${top}px"><button type="button" class="tl-gap-go" data-act="gap">${ic('arrowUp', 'i xs')} Adiantar <small>· ${fmtDur(g.gap / MIN)} livres</small></button><button type="button" class="tl-gap-x" data-act="gap-close" aria-label="Deixar o espaço">${ic('x', 'i xs')}</button></div>`;
-      }
-    }
-
     const fmtShort = (t) => { const d = new Date(t); return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`; };
     setHTML(els.body, html`
       <button type="button" class="tl-more" data-act="more-before">${ic('arrowUp', 'i xs')} Dias antes de ${fmtShort(vs)}</button>
@@ -806,7 +809,7 @@ export function createAgendaView() {
    * "✓ Fiz esta" na opção de Plano B que já passou e espera escolha. O botão some ao arrastar, redimensionar,
    * deslizar ou selecionar o bloco (CSS: .drag-mode / .sel). Redesenhado junto com a linha do tempo (a cada minuto).
    */
-  function blockL2(it, { y, vs, ve, now, placeById, items }) {
+  function blockL2(it, { y, vs, ve, now, placeById, items, gapTop = null }) {
     const o = it.o;
     const top = y(it.s);
     const h = Math.max(24, y(it.e) - top - 2);
@@ -817,7 +820,22 @@ export function createAgendaView() {
       : o.kind === 'event' ? o.subtitle : o.kind === 'visit' ? 'Visita' : o.kind === 'item' ? o.subtitle : o.recurring ? (FREQ_LABEL[o.freq] || '') : '';
     const isOpt = o.opt && o.opt.of > 1;
     const ongoing = o.status === 'ongoing';
-    const act = ongoing ? 'finish' : o.status === 'choose' && isOpt ? 'keep' : null;
+    // bloco baixinho (desenhado com a altura mínima de 24 px): o botão vai só até onde começa o que vem logo embaixo,
+    // na mesma faixa — outro bloco ou a pílula "Adiantar" —, sem cobrir nenhum dos dois; sem nada embaixo, usa a
+    // altura toda do bloco. Se sobram menos de 15 px (bloco de 5–10 min colado no seguinte), o botão não aparece:
+    // "Terminei agora" / "Fiz esta opção" continuam no topo da ficha (um ■ de fiapo só pegaria o toque do vizinho)
+    let room = h;
+    if (compact) {
+      const a0 = it.col / it.cols;
+      const a1 = (it.col + 1) / it.cols;
+      for (const jt of items) {
+        if (jt === it || jt.s <= it.s) continue;
+        if ((jt.col + 1) / jt.cols <= a0 + 1e-6 || jt.col / jt.cols >= a1 - 1e-6) continue; // outra faixa
+        room = Math.min(room, y(jt.s) - top);
+      }
+      if (gapTop != null && gapTop > top) room = Math.min(room, gapTop - top); // (a pílula fica à direita: vale para todas)
+    }
+    const act = compact && room < 15 ? null : ongoing ? 'finish' : o.status === 'choose' && isOpt ? 'keep' : null;
     // o botão fica embaixo à direita; em bloco baixo ele empurra o texto (e a foto sai, para nada ficar por cima)
     const actC = !!act && (compact || it.cols >= 3 || (it.cols >= 2 && h < 72)); // só o ■ / ✓ (32×28): bloco baixo ou estreito
     const padT = !!act && !compact && h < 56;
@@ -839,20 +857,7 @@ export function createAgendaView() {
     if (!act) return block;
     const label = act === 'finish' ? 'Terminei' : 'Fiz esta';
     const aria = act === 'finish' ? `Terminei agora: ${o.title}` : `Fiz esta opção: ${o.title}`;
-    // bloco baixinho (desenhado com a altura mínima de 24 px): se outro bloco começa dentro dessa altura, na mesma
-    // faixa, o botão cabe até onde ele começa (sem cobrir o canto dele — CSS: .short); sem vizinho, usa a altura
-    // toda do bloco. Nunca menos de 15 px (num bloco de 5–10 min colado no seguinte, o ■ não vira um fiapo).
-    let room = h;
-    if (compact) {
-      const a0 = it.col / it.cols;
-      const a1 = (it.col + 1) / it.cols;
-      for (const jt of items) {
-        if (jt === it || jt.s <= it.s) continue;
-        if ((jt.col + 1) / jt.cols <= a0 + 1e-6 || jt.col / jt.cols >= a1 - 1e-6) continue; // outra faixa
-        room = Math.min(room, y(jt.s) - top);
-      }
-    }
-    const bh = compact ? Math.max(15, Math.min(h, room)) : h;
+    const bh = compact ? Math.min(h, room) : h; // (ver `room` acima; CSS: .short)
     // um div com papel de botão (o toque é tratado no onClick, como o dos blocos): um <button> de verdade "puxa"
     // para si os toques que caem perto dele (ajuste de toque do iPhone e do Chrome) — no canto do bloco vizinho
     // ou num horário vazio logo abaixo, o toque terminaria este bloco em vez de abrir o vizinho

@@ -210,6 +210,26 @@ async function seedMuitosLocais() { // Explorar com 30 locais: a lista filtrada 
       o = await A.today();
       assert(o.Museu === 'done' && !o['Praia [A]'] && !o.Praia && o['Jantar com os pais'] === 'planned', `${W} pt, Plano B: só o Museu fica feito (o Jantar com os pais, que subiu para o lugar, não)`);
       await A.ctx.close();
+      // b2) outras linhas, de propósito e rápido: cada ○ vale (marcar várias seguidas), e abrir outra linha também
+      A = await open(W, { data: seedPendentes });
+      await A.toTodos();
+      const cks = [];
+      for (const n of ['Dentista', 'Jantar', 'Cinema']) cks.push(await A.center(A.row(n).locator('[data-l2-ck]')));
+      for (let i = 0; i < cks.length; i++) { await A.page.touchscreen.tap(cks[i].x, cks[i].y); if (i < cks.length - 1) await A.page.waitForTimeout(380); }
+      await A.wait(1000);
+      o = await A.today();
+      assert(o.Dentista === 'done' && o.Jantar === 'done' && o.Cinema === 'done', `${W} pt: ○ em três linhas, uma a cada 380 ms: as três ficam feitas ${JSON.stringify(o)}`);
+      await A.ctx.close();
+      A = await open(W, { data: seedPendentes });
+      await A.toTodos();
+      c = await A.center(A.row('Dentista').locator('[data-l2-ck]'));
+      const ct = await A.center(A.row('Cinema').locator('.row-title'));
+      await A.page.touchscreen.tap(c.x, c.y);
+      await A.page.waitForTimeout(250);
+      await A.page.touchscreen.tap(ct.x, ct.y);
+      await A.wait(900);
+      assert(await A.sheet().count() === 1 && /Cinema/.test(await A.sheet().innerText()) && (await A.today()).Dentista === 'done', `${W} pt: logo depois de um ○, tocar noutra linha abre a ficha dela`);
+      await A.ctx.close();
       // c) rajada: o dedo bate 4 vezes (200 ms) ou 3 vezes devagar (350 ms) — cada toque ignorado estica a espera
       for (const [n, gap] of [[4, 200], [5, 150], [3, 350]]) {
         A = await open(W, { data: seedPendentes });

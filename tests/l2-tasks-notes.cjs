@@ -940,12 +940,22 @@ const TAG = 'M3 12.6V4.5';
           const x = await s.saveTaskTree({ title, catId: c.id, due: dk(d) }, Array.from({ length: n }, (_, i) => ({ title: `M${i + 1}` })), steps);
           if (done) await s.applyTaskChanges(s.state.tasks.filter((y) => y.parentId === x.id).slice(0, done).map((y) => ({ id: y.id, done: true })));
         }
+        // o prazo vem só de uma subtarefa (a tarefa não tem o seu) e uma etapa bloqueada ("depois de …") com prazo
+        const h = await s.saveTaskTree({ title: 'Prazo da parte', catId: c.id }, [{ title: 'P1' }, { title: 'P2' }], false);
+        await s.saveTask({ id: s.state.tasks.find((y) => y.parentId === h.id && y.title === 'P1').id, due: dk(45) });
+        const e = await s.saveTaskTree({ title: 'Etapas com prazo', catId: c.id }, [{ title: 'Primeiro passo' }, { title: 'Segundo passo' }], true);
+        await s.saveTask({ id: s.state.tasks.find((y) => y.parentId === e.id && y.title === 'Segundo passo').id, due: dk(2) });
         await s.saveTask({ title: 'Sem subs 200', catId: c.id, due: dk(200) });
         await s.saveTask({ title: 'Sem subs 10', catId: c.id, due: dk(10) });
         await s.saveTask({ title: 'Sem subs 9', catId: c.id, due: dk(9) });
       });
       await page.reload({ waitUntil: 'networkidle' }); await wait(page, 500);
     };
+    const subInfo = new Map();
+    const subRows = (page) => page.locator('[data-view=tasks] .tsubs .trow').evaluateAll((rs) => Object.fromEntries(rs.map((r) => {
+      const d = r.querySelector('.tdue');
+      return [r.querySelector('.row-title').textContent, { h: Math.round(r.getBoundingClientRect().height), due: d?.innerText.trim() }];
+    })));
     for (const w of [393, 375, 320]) {
       console.log(`Revisão: linhas com subtarefas × Layout 1, prazos no mesmo ano (${w} pt)`);
       for (const collapse of [false, true]) {
@@ -954,6 +964,7 @@ const TAG = 'M3 12.6V4.5';
         if (collapse) { await l1.page.evaluate(async () => { const s = await import('./js/store.js'); for (const t of s.state.tasks.filter((x) => !x.parentId)) await s.setTaskCollapsed(t.id, true); }); }
         await tab(l1.page, 'tasks');
         const a = await rowInfo(l1.page);
+        if (!collapse) subInfo.set(`${w}`, await subRows(l1.page));
         await l1.ctx.close();
         const l2 = await open(w, 1000, { time: TIME });
         await seedMid(l2.page);
@@ -962,6 +973,13 @@ const TAG = 'M3 12.6V4.5';
         const b = await rowInfo(l2.page);
         const taller = Object.keys(a).filter((k) => b[k].h > a[k].h);
         assert(!taller.length, `${collapse ? 'fechadas' : 'abertas'}: nenhuma linha mais alta que no Layout 1: ${J(Object.keys(a).map((k) => `${k} ${a[k].h}/${b[k].h} «${b[k].due}»`))}`);
+        if (!collapse) {
+          const sa = subInfo.get(`${w}`);
+          const sb = await subRows(l2.page);
+          const st = Object.keys(sa).filter((k) => sb[k] && sb[k].h > sa[k].h);
+          assert(!st.length, `subtarefas (etapa bloqueada com prazo): nenhuma mais alta que no Layout 1: ${J(Object.keys(sa).map((k) => `${k} ${sa[k].h}/${sb[k]?.h} «${sb[k]?.due}»`))}`);
+          assert(b['Prazo da parte'].due === '24 abr' && sb['Segundo passo'].due === 'em 2 dias', `prazos curtos com subtarefas: ${J([b['Prazo da parte'].due, sb['Segundo passo'].due])}`);
+        }
         if (!collapse) {
           const cut = await l2.page.locator('[data-view=tasks] .l2-due .l2-num').evaluateAll((ns) => ns.filter((n) => n.scrollWidth > n.clientWidth + 0.5).map((n) => n.innerText));
           assert(!cut.length, `nenhum prazo cortado no meio: ${J(cut)}`);

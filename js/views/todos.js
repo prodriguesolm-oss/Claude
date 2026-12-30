@@ -119,25 +119,37 @@ function occRowL2(o, now, soon) {
 }
 
 // Dois toques rápidos valem um: depois de um toque num círculo (e enquanto ele grava), por 600 ms nenhum outro toque
-// em círculo ou linha vale — a linha tocada pode sumir (filtro "Pendentes") ou a outra opção do Plano B sair, e o
-// 2º toque cairia na linha que subiu para o lugar dela (marcaria outra coisa ou abriria a ficha dela).
+// na MESMA FAIXA da tela vale — a linha tocada pode sumir (filtro "Pendentes") ou a outra opção do Plano B sair, e o
+// 2º toque cairia na linha que subiu para o lugar dela (marcaria outra coisa ou abriria a ficha dela). Um toque noutra
+// linha é de propósito e vale na hora (marcar várias seguidas, abrir outra).
 const CK_QUIET = 600;
 const CK_AGAIN = 400; // um toque ignorado (o dedo ainda batendo) estica a espera: uma rajada inteira vale um toque
 let ckUntil = 0; // até quando (performance.now()) os toques não valem
-/** o toque cai na espera? (se sim, ela se estende a partir deste toque) */
-function ckIgnored() {
+let ckSlot = null; // faixa vertical (na tela) da linha do último ○: { top, bottom }
+const rowBox = (el) => el?.closest?.('[data-key]')?.getBoundingClientRect?.() || null;
+/** o toque (em `el`) cai na espera? Enquanto grava, nenhum vale; depois, só os da mesma faixa da linha do último ○
+ *  (e esses esticam a espera a partir deste toque) */
+function ckIgnored(el) {
   const now = performance.now();
   if (now >= ckUntil) return false;
-  if (ckUntil !== Infinity) ckUntil = Math.max(ckUntil, now + CK_AGAIN);
+  if (ckUntil === Infinity) return true;
+  const r = rowBox(el);
+  if (ckSlot && r) {
+    const c = (r.top + r.bottom) / 2;
+    if (c < ckSlot.top || c > ckSlot.bottom) return false; // outra linha: vale
+  }
+  ckUntil = Math.max(ckUntil, now + CK_AGAIN);
   return true;
 }
 const ckSteps = new Map(); // ocorrência -> o passo do ↶ que o ○ dela criou (tocar de novo no ✓ desfaz esse passo)
 
 /** ✓ do Layout 2: marca como feito (numa opção de Plano B, "Fiz esta opção"); de novo, desfaz (se ainda não passou) */
-async function toggleDoneL2(key) {
-  if (ckIgnored()) return;
+async function toggleDoneL2(key, el = null) {
+  if (ckIgnored(el)) return;
   const occ = occByKey(state, key);
   if (!occ) return;
+  const r = rowBox(el);
+  ckSlot = r ? { top: r.top, bottom: r.bottom } : null; // (sem a linha: a espera vale para qualquer toque, como antes)
   ckUntil = Infinity; // enquanto grava, outro toque não vale
   try {
     newUndoStep(); // cada toque é um passo próprio no ↶
@@ -278,8 +290,8 @@ export const createTodosView = (opts = {}) => createListView(Object.assign({
   onClick: (t) => {
     if (isL2()) {
       const ck = t.closest?.('[data-l2-ck]');
-      if (ck) { toggleDoneL2(ck.dataset.l2Ck); return true; }
-      if (t.closest?.('[data-key]') && ckIgnored()) return true; // logo depois de um ○: não abre a ficha
+      if (ck) { toggleDoneL2(ck.dataset.l2Ck, ck); return true; }
+      if (t.closest?.('[data-key]') && ckIgnored(t)) return true; // logo depois de um ○, na mesma faixa: não abre a ficha
     }
     const row = t.closest?.('[data-key]');
     if (!row) return false;
