@@ -2,6 +2,7 @@
 import { html, ic, raw } from './ui.js';
 import { catLabel, hueOf, initials } from './util.js';
 import { fmtDur, fmtHM, parseHM, atMinutes, MIN, LEAD_OPTIONS, leadLabel } from './time.js';
+import { isL2 } from './layout.js';
 
 export function viewHeader(title, { right = '' } = {}) {
   return html`<div class="vh-row"><h1>${title}</h1><div class="vh-right">${right}</div></div>`;
@@ -76,8 +77,10 @@ function facetRows(sections, s, sel, items) {
  * está ligado ("Cultura", ou "Categoria · 2"). Grupo de uma opção só (ex.: ★ Favoritas) liga/desliga direto.
  * Cada grupo pode ter: label (título), hideZero (esconde opções que não teriam nenhum item).
  * open: id do grupo com o menu aberto (ou null).
+ * lead (Layout 2): botão que vai no começo da linha quando nenhum filtro está ligado (o "filtro de antes");
+ * com algum ligado, nesse lugar fica o "Limpar" de sempre.
  */
-export function facetBar(sections, sel, items, open = null) {
+export function facetBar(sections, sel, items, open = null, { lead = '' } = {}) {
   const any = facetActive(sel);
   const pills = sections.map((s) => {
     const vals = sel[s.id] || [];
@@ -92,7 +95,12 @@ export function facetBar(sections, sel, items, open = null) {
     return html`<button type="button" class="fdrop ${on ? 'on' : ''} ${open === s.id ? 'open' : ''}" data-fdrop="${s.id}" data-opts="${opts}" aria-haspopup="true" aria-expanded="${open === s.id ? 'true' : 'false'}">${text}${ic('chevDown', 'i xs fdrop-chev')}</button>`;
   });
   const menuSec = open ? sections.find((s) => s.id === open && s.options.length > 1) : null;
-  return html`<div class="fdrops facets">${any ? html`<button type="button" class="fdrop clear" data-act="clear-facets">${ic('x', 'i xs')} Limpar</button>` : ''}${pills}</div>${menuSec ? facetMenu(menuSec, facetRows(sections, menuSec, sel, items)) : ''}`;
+  return html`<div class="fdrops facets">${any ? html`<button type="button" class="fdrop clear" data-act="clear-facets">${ic('x', 'i xs')} Limpar</button>` : lead}${pills}</div>${menuSec ? facetMenu(menuSec, facetRows(sections, menuSec, sel, items)) : ''}`;
+}
+
+/** Layout 2: o "filtro de antes" — redondo e lilás como todo atalho que o app lembra; um toque liga tudo de novo */
+export function recallChip(label) {
+  return html`<button type="button" class="l2-chip l2-recall" data-act="l2-recall" aria-label="Filtro de antes: ${label}">${ic('clock', 'i xs')}<span>${label}</span></button>`;
 }
 
 function facetMenu(s, rows) {
@@ -262,7 +270,7 @@ export function remindCells(value, { defaultLead = 60, ready = false, note = '' 
       <input type="hidden" name="remind" value="${v}">
       <div class="cell chips-cell"><div class="chips inset">${LEAD_OPTIONS.map((m) => html`<button type="button" class="chip sm ${m === v ? 'on' : ''}" data-remset="${m}">${leadLabel(m)}</button>`)}</div></div>
       ${note ? html`<div class="cell muted-cell">${note}</div>` : ''}
-      ${ready ? '' : html`<div class="cell muted-cell warnish">Para o aviso chegar, ative as notificações em Ajustes (Agenda → botão de ajustes).</div>`}
+      ${ready ? '' : html`<div class="cell muted-cell warnish">Para o aviso chegar, ative as notificações em Ajustes ${isL2() ? '(⚙, no alto de qualquer tela)' : '(Agenda → botão de ajustes)'}.</div>`}
     </div>`;
 }
 

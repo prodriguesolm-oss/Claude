@@ -169,4 +169,45 @@ export async function chooseSort(key, sorts) {
   return v;
 }
 
+// ---------- Layout 2: "filtro de antes" ----------
+// O último conjunto de filtros usado em cada lista (Locais, Eventos, Histórico, To do, Notas, Afazeres) vira um
+// botão de um toque quando nenhum filtro está ligado. A lista continua abrindo sem filtro. A lembrança fica só
+// neste aparelho (localStorage), fora dos dados: não vai para o backup e não muda nada no banco.
+const LAST_KEY = 'agentonator.l2.lastFilters';
+const readLast = () => {
+  try { const v = JSON.parse(localStorage.getItem(LAST_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
+};
+
+/** guarda o conjunto de filtros ligados de uma lista (só quando há algum ligado: "Limpar" não apaga a lembrança) */
+export function rememberFacets(key, sel) {
+  const clean = Object.fromEntries(Object.entries(sel || {}).filter(([, v]) => Array.isArray(v) && v.length).map(([k, v]) => [k, v.map(String)]));
+  if (!Object.keys(clean).length) return;
+  try {
+    const all = readLast();
+    all[key] = clean;
+    localStorage.setItem(LAST_KEY, JSON.stringify(all));
+  } catch { /* sem localStorage (ou cheio): fica sem a lembrança, a lista funciona igual */ }
+}
+
+/** o último conjunto usado naquela lista, só com as opções que ainda existem (região ou categoria apagada some); null se não sobrar nada */
+export function lastFacets(key, sections) {
+  const saved = readLast()[key];
+  if (!saved || typeof saved !== 'object') return null;
+  const out = {};
+  for (const s of sections) {
+    const vals = Array.isArray(saved[s.id]) ? saved[s.id].filter((v) => s.options.some((o) => o[0] === v)) : [];
+    if (vals.length) out[s.id] = vals;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** nome do conjunto: "Não visitados · Aventura" (1 ou 2 escolhas) ou "Date + 2" (3 ou mais), na ordem dos menus */
+export function facetsLabel(sections, sel) {
+  const names = [];
+  for (const s of sections) {
+    for (const [v, label] of s.options) if ((sel[s.id] || []).includes(v)) names.push(String(label).replace(/^[^\p{L}\p{N}]+/u, '') || String(label));
+  }
+  return names.length > 2 ? `${names[0]} + ${names.length - 1}` : names.join(' · ');
+}
+
 export { collator };

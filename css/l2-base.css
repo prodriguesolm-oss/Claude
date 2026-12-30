@@ -28,3 +28,49 @@ html[data-layout="2"] .l2-num { font-variant-numeric: tabular-nums; }
 html[data-layout="2"] .l2-soon { color: var(--l2-soon); }
 html[data-layout="2"] .l2-now { color: var(--l2-now); }
 html[data-layout="2"] .l2-warn { color: var(--l2-warn); }
+
+/* ---------- visual que trabalha: cada mudança tem um significado que se aprende uma vez ---------- */
+/* cartões com cantos de 14px (eram 12) */
+html[data-layout="2"] { --radius: var(--l2-radius); }
+
+/* onde estou: a aba atual ganha uma pílula lilás clarinha atrás do ícone (46×28). A barra é a mesma: presa embaixo,
+   mesma altura, as 7 abas na mesma ordem */
+html[data-layout="2"] .tab { position: relative; }
+html[data-layout="2"] .tab::before {
+  content: ""; position: absolute; z-index: -1; left: 50%; top: calc(50% - 20.5px); width: 46px; height: 28px; margin-left: -23px;
+  border-radius: 14px; background: rgba(142, 140, 255, .2); opacity: 0; transform: scale(.7);
+  transition: opacity .2s ease, transform .2s ease;
+}
+html[data-layout="2"] .tab.on::before { opacity: 1; transform: none; }
+/* centro do ícone = (altura da aba − altura da legenda) / 2; a legenda é menor em telas de até 400px */
+@media (max-width: 400px) { html[data-layout="2"] .tab::before { top: calc(50% - 20.2px); } }
+
+/* a lista está filtrada: filtro ligado fica roxo com texto branco; desligado, cinza translúcido */
+html[data-layout="2"] .fdrop, html[data-layout="2"] .chip { transition-duration: .2s; }
+html[data-layout="2"] .fdrop.on { background: var(--accent2); color: #fff; }
+html[data-layout="2"] .fdrop.on small { color: rgba(255, 255, 255, .78); }
+html[data-layout="2"] .l2-vh .chip.on { background: var(--accent2); color: #fff; }
+html[data-layout="2"] .l2-vh .chip.on small { color: rgba(255, 255, 255, .78); }
+/* "Todos" escolhido não é filtro: fica só um cinza mais forte */
+html[data-layout="2"] .l2-vh .chip.on[data-chip="all"] { background: var(--fill); color: var(--text); }
+html[data-layout="2"] .l2-vh .chip.on[data-chip="all"] small { color: var(--text2); }
+html[data-layout="2"] .l2-chip:active { background: rgba(142, 140, 255, .3); }
+
+/* peças que flutuam por cima da tela (barra da tarefa, menuzinho do prazo, botão Terminei): vidro escuro, borda fina,
+   cantos de 22px. Atenção: o desfoque só funciona fora de quem já tem desfoque (.vh, .ag-head, .tabbar) — dentro
+   deles a lista de trás aparece sem desfoque; ali use fundo opaco, como o menu dos filtros (que nasce no cabeçalho) */
+html[data-layout="2"] .l2-glass {
+  background: var(--l2-glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  border: .5px solid var(--l2-glass-line); border-radius: 22px;
+}
+html[data-layout="2"] .fmenu { background: rgb(30, 30, 32); border-color: var(--l2-glass-line); border-radius: 22px; }
+
+/* tempo e urgência com cores fixas: roxo = em breve, vermelho = agora/atrasado, laranja = atenção, cinza = informação
+   (cada tela pode refinar na sua folha, que vem depois desta) */
+html[data-layout="2"] .tdue.soon { color: var(--l2-soon); }
+html[data-layout="2"] .tdue.today { color: var(--l2-warn); }
+html[data-layout="2"] .tdue.late { color: var(--l2-now); }
+/* números de largura fixa: não "dançam" quando mudam */
+html[data-layout="2"] :is(.vh-count, .sec-h small, .seg2-btn small, .badge, .row-stats, .crow-next, .occ-times, .tcat-toggle small, .tdue, .wd-n) {
+  font-variant-numeric: tabular-nums;
+}
