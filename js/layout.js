@@ -1,7 +1,7 @@
 // Layouts do app: o mesmo app e os mesmos dados, com "molduras" diferentes.
 //  - Layout 1 — Clássico: o de sempre (padrão). Nada muda nele.
 //  - Layout 2 — Prático: as mesmas 7 abas, na mesma ordem e no mesmo lugar; o que muda é dentro das telas
-//    (atalhos onde você mais mexe, informação num olhar, cabeçalhos mais baixos com ⚙ e 🔍 em todas).
+//    (atalhos onde você mais mexe, informação num olhar, cabeçalhos mais baixos com ⚙ sempre no mesmo canto).
 // (Os Layouts 2 e 3 da versão 26 saíram na 27, a pedido; este Layout 2 é outro, o "meio-termo".)
 // A escolha é só uma preferência deste aparelho: fica no localStorage e NUNCA toca no banco de dados
 // (trocar de layout não grava, não apaga e não muda nenhum dado). O <html> recebe data-layout="1|2|3"
@@ -9,7 +9,7 @@
 
 export const LAYOUTS = [
   { id: '1', name: 'Layout 1 — Clássico', hint: 'O de sempre, com as 7 abas embaixo (padrão).' },
-  { id: '2', name: 'Layout 2 — Prático', hint: 'As mesmas 7 abas e telas, com atalhos onde você mais mexe, informação num olhar e cabeçalhos mais baixos (⚙ e 🔍 em todas).' },
+  { id: '2', name: 'Layout 2 — Prático', hint: 'As mesmas 7 abas e telas, com atalhos onde você mais mexe, informação num olhar e cabeçalhos mais baixos, com ⚙ sempre no mesmo canto.' },
 ];
 
 // enquanto o Layout 2 está em construção, o grupo "Aparência" fica escondido no Layout 1 (dá para testar com ?layout=2)
