@@ -309,7 +309,7 @@ export function openPlaceDetail(id, { tab: firstTab = 'about' } = {}) {
         if (!t) return;
         thumbs.set(pid, t);
         const ph = mainEl.querySelector(`.pv-ph[data-photo="${pid}"] .pv-ph-load`);
-        if (ph) ph.outerHTML = `<img src="${t}" alt="" decoding="async">`;
+        if (ph) ph.outerHTML = String(html`<img src="${t}" alt="" decoding="async">`); // (escapado: o valor vem do banco/backup)
       });
     }
   }

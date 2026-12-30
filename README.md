@@ -294,6 +294,7 @@ node tests/v24.cjs               # idas ao local na lista (vezes, horas, última
 node tests/v25.cjs               # sem a aba Favoritos: os favoritos pelo filtro Avaliação do Explorar
 node tests/v27.cjs               # os Layouts 2 e 3 da 26 saíram: tudo volta ao Layout 1, sem mexer nos dados
 node tests/v28.cjs               # Ajustes → Aparência: trocar para o Layout 2 e voltar, sem mexer nos dados
+node tests/security.cjs          # segurança: backup adulterado não roda código; nenhuma requisição a outro servidor
 node tests/l2-agenda.cjs         # Layout 2 — Prático: Agenda (■ Terminei, ficha, título do dia, atalhos, Adiantar)
 node tests/l2-afazeres.cjs       # Layout 2: Afazeres (○ de um toque, toque duplo, busca e filtro que voltam para perto de agora)
 node tests/l2-lists.cjs          # Layout 2: cabeçalhos de 2 linhas, 🔍 e ⚙, "filtro de antes"

@@ -271,7 +271,7 @@ export function openNoteEditor({ id = null, catId = null } = {}) {
       getPhotoThumb(pid).then((t) => {
         thumbs.set(pid, t);
         const ph = photosEl.querySelector(`[data-pid="${pid}"] .pv-ph-load`);
-        if (ph && t) ph.outerHTML = `<img src="${t}" alt="">`;
+        if (ph && t) ph.outerHTML = String(html`<img src="${t}" alt="">`); // (escapado: o valor vem do banco/backup)
       });
     }
   };
