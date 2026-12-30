@@ -107,6 +107,10 @@ export function recordAudio({ title = 'Gravar áudio', right = 'Usar', autoStart
   let timer = 0;
   let result = null;
   let waiter = null; // "Usar" no meio da gravação: para e usa o que gravou
+  // (Layout 2, autoStart) enquanto o microfone ainda abre, outro toque no botão (ou outro start) não abre um segundo
+  let opening = false;
+  // (Layout 2, autoStart) todo microfone e relógio que esta folha abriu: Salvar/Usar/Cancelar soltam todos
+  const mine = { streams: new Set(), timers: new Set() };
   const tmpId = `tmp-${Date.now()}`;
   const ctl = openSheet({
     title,
@@ -132,19 +136,26 @@ export function recordAudio({ title = 'Gravar áudio', right = 'Usar', autoStart
     try { if (rec && rec.state !== 'inactive') rec.stop(); } catch { /* ok */ }
     stream?.getTracks().forEach((t) => t.stop());
     stream = null;
+    // (Layout 2) e qualquer um que tenha sobrado: fechada a folha, nada continua gravando nem contando
+    mine.timers.forEach((id) => clearInterval(id));
+    mine.streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
   }
   async function start() {
+    if (autoStart) { if (opening) return; opening = true; } // (Layout 2) já está abrindo: ignora
     result = null;
     setHTML(el('prev'), '');
     if (autoStart) el('hint').textContent = 'Abrindo o microfone…';
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
+      opening = false;
       const denied = err?.name === 'NotAllowedError' || err?.name === 'SecurityError';
       if (autoStart) el('hint').textContent = 'Toque para gravar'; // não começou sozinha: fica como sempre
       alertDialog({ title: denied ? 'Sem acesso ao microfone' : 'Não foi possível gravar', message: denied ? 'Permita o microfone para o Agentonator (o iPhone pergunta na primeira vez; se negou, libere em Ajustes do iPhone → Safari → Microfone, ou nos ajustes do app).' : (err?.message || String(err)) });
       return;
     }
+    opening = false;
+    if (autoStart) mine.streams.add(stream);
     // (Layout 2) a folha foi fechada enquanto o iPhone ainda abria o microfone: solta o microfone e não grava
     if (autoStart && ctl.closed) { stream.getTracks().forEach((t) => t.stop()); stream = null; return; }
     const mime = pickMime();
@@ -178,6 +189,7 @@ export function recordAudio({ title = 'Gravar áudio', right = 'Usar', autoStart
       el('time').textContent = fmtClip(ms);
       if (ms >= MAX_MS) stop();
     }, 250);
+    if (autoStart) mine.timers.add(timer);
   }
   function stop() {
     clearInterval(timer);

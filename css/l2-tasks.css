@@ -12,18 +12,30 @@ html[data-layout="2"] :is([data-view="tasks"], [data-view="notes"]) header.vh:ha
 /* ---------- prazos com as cores de sempre do Layout 2 ---------- */
 html[data-layout="2"] .tdue.soon { color: var(--l2-soon); }
 html[data-layout="2"] .trow .row-sub { overflow: visible; } /* a área de toque do prazo passa um pouco da linha */
+/* A caixa do prazo tem a altura do texto, como no Layout 1: a linha não cresce quando o prazo cai sozinho numa linha.
+   O fundo de 20 px é o ::before (centrado) e as margens laterais dão o espaço do fundo. Nunca passa da coluna do texto
+   (max-width): se não couber, o texto termina em "…" antes do ⌃ / da ★, em vez de ficar embaixo deles. */
 html[data-layout="2"] .l2-due {
   position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 3px; flex: none;
-  height: 20px; margin: -1px 0; padding: 0 7px; border-radius: 10px;
-  font-size: 13px; font-weight: 600; background: var(--fill2); transition: background .15s, transform .15s;
+  max-width: calc(100% - 14px); margin: 0 7px; font-size: 13px; font-weight: 600; transition: transform .15s;
 }
-/* toque de 44px sem roubar o toque do título da tarefa: quase nada para cima (só o respiro abaixo do título) e o
-   resto para baixo, no espaço entre esta linha e o título da seguinte (por isso o z-index: fica por cima dela) */
-html[data-layout="2"] .l2-due::after { content: ""; position: absolute; left: -4px; right: -4px; top: -3px; bottom: -21px; }
-html[data-layout="2"] .l2-due.late { background: rgba(255, 69, 58, .15); }
-html[data-layout="2"] .l2-due.today { background: rgba(255, 159, 10, .15); }
-html[data-layout="2"] .l2-due.soon { background: rgba(142, 140, 255, .16); }
-html[data-layout="2"] .l2-due:active { transform: scale(.94); background: var(--fill); }
+html[data-layout="2"] .l2-due .l2-num { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html[data-layout="2"] .l2-due::before {
+  content: ""; position: absolute; z-index: -1; left: -7px; right: -7px; top: calc(50% - 10px); height: 20px;
+  border-radius: 10px; background: var(--fill2); transition: background .15s;
+}
+/* toque de 44px sem roubar o toque do título da tarefa: quase nada para cima (só o respiro abaixo do título: 3 px dentro
+   dele, como antes) e o resto para baixo, no espaço entre esta linha e o título da seguinte (por isso o z-index: fica
+   por cima dela) */
+html[data-layout="2"] .l2-due::after { content: ""; position: absolute; left: -11px; right: -11px; top: -4px; height: 44px; }
+html[data-layout="2"] .l2-due.late::before { background: rgba(255, 69, 58, .15); }
+html[data-layout="2"] .l2-due.today::before { background: rgba(255, 159, 10, .15); }
+html[data-layout="2"] .l2-due.soon::before { background: rgba(142, 140, 255, .16); }
+html[data-layout="2"] .l2-due:active { transform: scale(.94); }
+html[data-layout="2"] .l2-due:active::before { background: var(--fill); }
+/* o que fica logo abaixo (ou ao lado) de um prazo passa por cima da área de toque dele: "+ Etapa" / "+ Subtarefa",
+   "Feitas", o ⌃ das subtarefas e o ✓ (o da 1ª subtarefa fica logo abaixo do prazo da tarefa) */
+html[data-layout="2"] :is(.tsub-add, .tdone-h, .tsub-tg, .tchk) { position: relative; z-index: 2; }
 
 /* ---------- categorias: etiqueta do que é urgente (aparece também com a categoria fechada) ---------- */
 html[data-layout="2"] .l2-ctag {
@@ -33,6 +45,16 @@ html[data-layout="2"] .l2-ctag {
 html[data-layout="2"] .l2-ctag.late { color: var(--l2-now); background: rgba(255, 69, 58, .15); }
 html[data-layout="2"] .l2-ctag.today { color: var(--l2-warn); background: rgba(255, 159, 10, .15); }
 html[data-layout="2"] .tcat.collapsed .l2-ctag { opacity: 1; }
+/* telas estreitas (≤ 360 pt): da etiqueta fica à vista só o número, na cor dela (as palavras só para o leitor de tela),
+   e, enquanto ela aparece, o número cinza de pendentes sai — assim o nome da categoria cabe ("Livros para ler",
+   "Documentos d…" × "Documentos p…"). Com "1 hoje" / "2 atras." sobrariam só ~130 px: "Documento…" nos dois. */
+@media (max-width: 360px) {
+  html[data-layout="2"] .tcat-toggle small.l2-cnum { display: none; }
+  html[data-layout="2"] .l2-ctag { min-width: 20px; justify-content: center; padding: 0 6px; }
+  html[data-layout="2"] .l2-ctag-w {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+  }
+}
 
 /* ---------- "Para já" na fileira de filtros ---------- */
 html[data-layout="2"] .fdrop.l2-urgent.late:not(.on) { background: rgba(255, 69, 58, .18); color: #ff6961; }

@@ -4,7 +4,8 @@
 //    e deixa a barra aberta e vazia para a próxima, com a mesma categoria e o mesmo prazo. Tocar fora fecha; o que
 //    ficou digitado volta quando a barra abrir de novo. "Mais opções" abre o formulário completo com o que já foi
 //    digitado. Dentro de uma tarefa, "+ Etapa" / "+ Subtarefa" usam a mesma barra, sem os prazos.
-//  - Menuzinho do prazo (tocar no prazo de uma tarefa): Hoje · Amanhã · Próxima semana · Escolher data… · Sem prazo.
+//  - Menuzinho do prazo (tocar no prazo de uma tarefa): Hoje · Amanhã · Próxima semana · Escolher data… · Sem prazo
+//    ("Próxima semana" some no domingo, quando a segunda é amanhã).
 // Só é usado no Layout 2 (js/views/tasks.js chama atrás de isL2()). Toda gravação passa pelas funções de sempre do
 // store.js, com newUndoStep() antes: o ↶ desfaz cada tarefa, cada etapa e cada troca de prazo. Sem avisos: a tarefa
 // aparece na lista com um leve destaque.
@@ -52,6 +53,25 @@ const flashTask = (id) => flashRow(`[data-view="tasks"] .trow[data-id="${id}"]`)
 let bar = null; // a barra aberta: { wrap, el, input, key, parent, catId, due, onMore }
 const drafts = new Map(); // o que ficou digitado e não foi gravado: 'task' | 'sub:<id>' -> { text, catId, due }
 
+// Os rascunhos ficam também na sessão (sessionStorage): quando uma versão nova do app assume, a página recarrega
+// logo depois que a barra fecha, e o texto tem de voltar mesmo assim. Lidos só quando a barra abre (este módulo
+// também carrega no Layout 1, que nunca mexe nisso) e gravados a cada mudança (fechar, gravar, "Mais opções").
+const DRAFTS_KEY = 'ag-l2-tb-drafts';
+let draftsLoaded = false;
+function loadDrafts() {
+  if (draftsLoaded) return;
+  draftsLoaded = true;
+  try {
+    for (const [k, v] of JSON.parse(window.sessionStorage.getItem(DRAFTS_KEY) || '[]')) if (!drafts.has(k) && v) drafts.set(k, v);
+  } catch { /* sem sessão (ou dado estranho): fica só na memória */ }
+}
+function storeDrafts() {
+  try {
+    if (drafts.size) window.sessionStorage.setItem(DRAFTS_KEY, JSON.stringify([...drafts]));
+    else window.sessionStorage.removeItem(DRAFTS_KEY);
+  } catch { /* idem */ }
+}
+
 /** a categoria do + da tela: a da última tarefa criada (se ainda existe), senão a primeira */
 function lastUsedCat() {
   const cats = catsOf(state, 'task');
@@ -96,6 +116,7 @@ export function openTaskBar({ catId = null, parentId = null, onMore = null } = {
   if (parentId && !parent) return false;
   if (!parent && !catsOf(state, 'task').length) return false;
   const key = parent ? `sub:${parent.id}` : 'task';
+  loadDrafts();
   const d = drafts.get(key) || {};
   const b = {
     key, parent, onMore,
@@ -156,6 +177,7 @@ export function closeTaskBar() {
   const text = b.input.value;
   if (text.trim()) drafts.set(b.key, { text, catId: b.catId, due: b.due });
   else drafts.delete(b.key);
+  storeDrafts();
   window.visualViewport?.removeEventListener('resize', syncKeyboard);
   document.documentElement.classList.remove('l2-tb-on');
   if (document.activeElement && b.wrap.contains(document.activeElement)) document.activeElement.blur();
@@ -271,6 +293,7 @@ async function submit({ fromKey = false } = {}) {
     // limpa o que foi gravado (o que der tempo de digitar enquanto grava fica para a próxima)
     if (bar === b) { b.input.value = b.input.value.startsWith(typed) ? b.input.value.slice(typed.length).trimStart() : ''; syncGo(); }
     drafts.delete(b.key);
+    storeDrafts();
     haptic();
     flashTask(saved.id);
   } finally {
@@ -284,7 +307,7 @@ function more() {
   if (!b?.onMore) return;
   const d = { text: b.input.value.trim(), catId: b.catId, due: b.due };
   closeTaskBar(); // guarda o rascunho
-  Promise.resolve(b.onMore(d)).then((saved) => { if (saved) drafts.delete(b.key); }).catch(console.error);
+  Promise.resolve(b.onMore(d)).then((saved) => { if (saved) { drafts.delete(b.key); storeDrafts(); } }).catch(console.error);
 }
 
 // ---------- menuzinho do prazo ----------
@@ -299,14 +322,16 @@ export function openDueMenu(anchor, task) {
   if (!anchor || !task) return;
   const q = quickDueDates();
   const cur = task.due || '';
-  const opts = [['Hoje', q.today], ['Amanhã', q.tomorrow], ['Próxima semana', q.monday]];
-  const custom = !!cur && !opts.some(([, v]) => v === cur);
+  // "Próxima semana" só quando não é amanhã (no domingo a segunda é amanhã: a mesma regra do "Próx. seg" da barra)
+  const opts = [['Hoje', q.today], ['Amanhã', q.tomorrow], ...(q.mon ? [['Próxima semana', q.mon]] : [])];
+  const onIdx = opts.findIndex(([, v]) => v === cur); // uma opção marcada só
+  const custom = !!cur && onIdx < 0;
   const opt = (label, v, on, extra = '') => html`<button type="button" class="l2-dm-opt ${on ? 'on' : ''}" role="menuitemradio" aria-checked="${on ? 'true' : 'false'}" data-dv="${v}"><span class="l2-dm-chk">${on ? ic('check', 'i xs') : ''}</span><span class="grow">${label}</span><small>${extra}</small></button>`;
   const wrap = document.createElement('div');
   wrap.className = 'l2-dm-wrap';
   setHTML(wrap, html`<div class="l2-dm-scrim" data-dv-close="1"></div>
     <div class="l2-dm" role="menu" aria-label="Prazo de ${task.title}">
-      ${opts.map(([l, v]) => opt(l, v, v === cur, shortDate(v)))}
+      ${opts.map(([l, v], i) => opt(l, v, i === onIdx, shortDate(v)))}
       <label class="l2-dm-opt ${custom ? 'on' : ''}" role="menuitemradio" aria-checked="${custom ? 'true' : 'false'}"><span class="l2-dm-chk">${custom ? ic('check', 'i xs') : ''}</span><span class="grow">Escolher data…</span><small>${custom ? shortDate(cur) : ''}</small><input type="date" data-dm="date" value="${cur}" aria-label="Escolher a data do prazo"></label>
       ${opt('Sem prazo', '', !cur)}
     </div>`);

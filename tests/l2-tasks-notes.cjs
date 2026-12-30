@@ -9,8 +9,12 @@
 //  5) Notas: 🎙 ao lado do + (nota de voz em 2 toques, categoria filtrada, Cancelar, sem permissão, sem gravador)
 //  6) Notas: 📷 🎙 no editor (presos no topo, gravador já gravando, "Usar" anexa, foto embaixo do texto)
 //  7) ↶ desfaz cada ação nova (também pelo ↶ da Agenda); sem avisos de mudança; 320 e 375 pt; Layout 1 sem nada disso
+//  8) Correções da revisão: 🎙 tocado enquanto o microfone abre (um gravador só, nada fica gravando); rascunho da
+//     barra depois que o app recarrega; toques logo abaixo de um prazo (+ Etapa, Feitas, ⌃, ✓); etiqueta curta das
+//     categorias em 320 pt; linhas com subtarefas da altura do Layout 1; menu do prazo no domingo
 // Uso: python3 -m http.server 8765  (na raiz do projeto)  e depois:  node tests/l2-tasks-notes.cjs
-//      (APP_URL muda o endereço; SHOTS_DIR guarda os prints)
+//      (APP_URL muda o endereço; SHOTS_DIR guarda os prints; ONLY=<regex> roda só os testes da revisão com esse nome:
+//      voz | rascunho | toque | etiqueta | altura | domingo)
 const { chromium, devices } = require('playwright');
 const path = require('path');
 const os = require('os');
@@ -18,6 +22,8 @@ const fs = require('fs');
 const SHOTS = process.env.SHOTS_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'agentonator-l2C-'));
 const APP_URL = process.env.APP_URL || 'http://localhost:8765/';
 const J = JSON.stringify;
+const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
+const want = (name) => !ONLY || ONLY.test(name); // testes da revisão (os de antes só rodam sem ONLY)
 function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  ✓', m); }
 // 1×1 px PNG (foto de teste)
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -30,10 +36,11 @@ const TAG = 'M3 12.6V4.5';
   const errors = [];
 
   /** contexto novo (banco vazio) no tamanho pedido, já no layout pedido */
-  async function open(width = 393, height = 852, { layout = '2', init = null } = {}) {
+  async function open(width = 393, height = 852, { layout = '2', init = null, time = null } = {}) {
     const ctx = await browser.newContext({ ...devices['iPhone 15'], viewport: { width, height }, screen: { width, height }, deviceScaleFactor: 1, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', serviceWorkers: 'block', permissions: ['microphone'] });
     if (init) await ctx.addInitScript(init);
     const page = await ctx.newPage();
+    if (time) await page.clock.install({ time: new Date(time) }); // relógio num dia escolhido (o tempo continua andando)
     page.on('console', (m) => { if (m.type() === 'error') errors.push(`[${width}] ${m.text()}`); });
     page.on('pageerror', (e) => errors.push(`[${width}] pageerror: ${e.message}`));
     await page.goto(`${APP_URL}?layout=${layout}`, { waitUntil: 'networkidle' });
@@ -92,7 +99,7 @@ const TAG = 'M3 12.6V4.5';
   const rowTitles = (page) => page.locator('[data-view=tasks] .trow:not(.tsub) .row-title').allInnerTexts();
 
   // ======================= funções puras =======================
-  {
+  if (!ONLY) {
     console.log('Funções puras (prazos rápidos, "Para já", distância do prazo)');
     const { ctx, page } = await open();
     const r = await page.evaluate(async () => {
@@ -131,7 +138,7 @@ const TAG = 'M3 12.6V4.5';
   }
 
   // ======================= To do (393 pt) =======================
-  {
+  if (!ONLY) {
     console.log('To do: num olhar (Para já, etiquetas, distância)');
     const { ctx, page } = await open(393, 852);
     await seedTasks(page);
@@ -153,7 +160,7 @@ const TAG = 'M3 12.6V4.5';
     assert(await now.evaluate((b) => b.classList.contains('late') && !b.classList.contains('today')), 'vermelho (há atrasada)');
     const order = await v.locator('.fdrop').evaluateAll((bs) => bs.map((b) => b.dataset.fdrop || b.dataset.act));
     assert(order.indexOf('now') >= 0 && order.indexOf('now') < order.indexOf('status'), `fica antes de Status: ${J(order)}`);
-    const tags = await v.locator('.tcat').evaluateAll((ss) => ss.map((s) => [s.querySelector('.tcat-name').textContent, s.querySelector('.l2-ctag')?.textContent || '', s.querySelector('.l2-ctag')?.className || '', s.classList.contains('collapsed')]));
+    const tags = await v.locator('.tcat').evaluateAll((ss) => ss.map((s) => [s.querySelector('.tcat-name').textContent, s.querySelector('.l2-ctag')?.innerText.trim() || '', s.querySelector('.l2-ctag')?.className || '', s.classList.contains('collapsed')]));
     const tg = Object.fromEntries(tags.map((x) => [x[0], x]));
     assert(tg.Compras[1] === '1 atrasada' && /late/.test(tg.Compras[2]), 'Compras: "1 atrasada" (vermelha)');
     assert(tg.Documentos[1] === '1 vence hoje' && /today/.test(tg.Documentos[2]) && tg.Documentos[3], 'Documentos (fechada): "1 vence hoje" (laranja) — à vista mesmo fechada');
@@ -163,7 +170,7 @@ const TAG = 'M3 12.6V4.5';
     const curso = v.locator('.trow:not(.tsub)', { hasText: 'Curso de fotografia' });
     assert(await curso.locator('.row-main > .row-sub .l2-due').count() === 0 && await curso.locator('.row-main > .row-sub .tdue').count() === 1, 'prazo que vem de uma etapa: continua texto (o toque abre a tarefa)');
     assert(await v.locator('.trow', { hasText: 'Pagar a luz' }).locator('button.l2-due').count() === 1, 'prazo da própria tarefa: botão');
-    const dueBox = await v.locator('.trow', { hasText: 'Pagar a luz' }).locator('.l2-due').evaluate((b) => { const r = b.getBoundingClientRect(); const a = getComputedStyle(b, '::after'); return { h: r.height + Math.abs(parseFloat(a.top)) + Math.abs(parseFloat(a.bottom)) }; });
+    const dueBox = await v.locator('.trow', { hasText: 'Pagar a luz' }).locator('.l2-due').evaluate((b) => ({ h: parseFloat(getComputedStyle(b, '::after').height) }));
     assert(dueBox.h >= 44, `o prazo tem toque de 44 px (${dueBox.h})`);
     // o toque de 44 px não rouba o do título: no título (meio e parte de baixo) abre a tarefa; no prazo e logo abaixo, o menu
     const hits = await v.locator('.trow', { hasText: 'Pagar a luz' }).evaluate((row) => {
@@ -313,8 +320,8 @@ const TAG = 'M3 12.6V4.5';
     await lerRow.locator('.l2-due').click(); await wait(page, 300);
     const dm = page.locator('.l2-dm');
     const opts = (await dm.locator('.l2-dm-opt .grow').allInnerTexts()).map((x) => x.trim());
-    assert(J(opts) === J(['Hoje', 'Amanhã', 'Próxima semana', 'Escolher data…', 'Sem prazo']), `menu: ${opts.join(' · ')}`);
-    const expOn = D.plus5 === D.monday ? 'Próxima semana' : 'Escolher data…';
+    assert(J(opts) === J(['Hoje', 'Amanhã', ...(D.mon ? ['Próxima semana'] : []), 'Escolher data…', 'Sem prazo']), `menu: ${opts.join(' · ')}`);
+    const expOn = D.mon && D.plus5 === D.mon ? 'Próxima semana' : 'Escolher data…';
     assert((await dm.locator('.l2-dm-opt.on .grow').innerText()).trim() === expOn, `o prazo atual marcado (${expOn})`);
     const db = await dm.boundingBox(); const ab = await lerRow.locator('.l2-due').boundingBox();
     assert(Math.round(db.width) === 220 && db.y >= ab.y + ab.height - 1 && db.x >= 0 && db.x + db.width <= W(page), 'menu de 220 px preso ao prazo, embaixo dele');
@@ -359,7 +366,7 @@ const TAG = 'M3 12.6V4.5';
   }
 
   // ======================= To do sem categorias =======================
-  {
+  if (!ONLY) {
     console.log('To do: sem categorias');
     const { ctx, page } = await open(393, 852);
     await page.evaluate(async () => { const s = await import('./js/store.js'); await s.updateSettings({ installHintDismissed: true, lastBackupAt: Date.now() }); });
@@ -381,7 +388,7 @@ const TAG = 'M3 12.6V4.5';
     await page.reload({ waitUntil: 'networkidle' }); await wait(page, 500);
   }
   const noteCount = (page) => S(page, (st) => st.notes.length);
-  {
+  if (!ONLY) {
     console.log('Notas: 🎙 ao lado do +');
     const { ctx, page } = await open(393, 852);
     await seedNotes(page);
@@ -471,7 +478,7 @@ const TAG = 'M3 12.6V4.5';
   }
 
   // ======================= Notas: sem permissão / sem gravador =======================
-  {
+  if (!ONLY) {
     console.log('Notas: o iPhone não deixa gravar');
     const { ctx, page } = await open(393, 852, { init: () => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('negado', 'NotAllowedError')); } });
     await seedNotes(page);
@@ -485,7 +492,7 @@ const TAG = 'M3 12.6V4.5';
     assert(await noteCount(page) === n0, 'nada é criado');
     await ctx.close();
   }
-  {
+  if (!ONLY) {
     console.log('Notas: aparelho sem gravador');
     const { ctx, page } = await open(393, 852, { init: () => { window.MediaRecorder = undefined; } });
     await seedNotes(page);
@@ -499,7 +506,7 @@ const TAG = 'M3 12.6V4.5';
   }
 
   // ======================= 320 e 375 pt =======================
-  for (const [w, h] of [[320, 568], [375, 667]]) {
+  if (!ONLY) for (const [w, h] of [[320, 568], [375, 667]]) {
     console.log(`Tela de ${w} pt`);
     const { ctx, page } = await open(w, h);
     await seedTasks(page);
@@ -511,7 +518,8 @@ const TAG = 'M3 12.6V4.5';
     const dueFit = await v.locator('.l2-due').evaluateAll((bs) => bs.map((b) => {
       const r = b.getBoundingClientRect(); const row = b.closest('.trow');
       const limit = Math.min(row.getBoundingClientRect().right, ...[...row.querySelectorAll(':scope > .tsub-tg, :scope > .tgl')].map((e) => e.getBoundingClientRect().left));
-      return [b.textContent.trim(), r.right <= limit + 0.5];
+      const t = b.querySelector('.l2-num'); // inteiro: sem "…"
+      return [b.textContent.trim(), r.right - parseFloat(getComputedStyle(b, '::before').right) <= limit + 0.5 && t.scrollWidth <= t.clientWidth + 0.5];
     }));
     assert(dueFit.every((x) => x[1]), `prazos inteiros, antes dos botões da direita: ${J(dueFit.map((x) => x[0]))}`);
     await shot(page, `todo-${w}`);
@@ -568,7 +576,7 @@ const TAG = 'M3 12.6V4.5';
   }
 
   // ======================= Layout 1: nada disso =======================
-  {
+  if (!ONLY) {
     console.log('Layout 1: como sempre');
     const { ctx, page } = await open(393, 852, { layout: '1' });
     await seedTasks(page);
@@ -592,6 +600,358 @@ const TAG = 'M3 12.6V4.5';
     assert(await top(page).locator('.note-ph-add').count() === 2 && await top(page).locator('.l2-nrow').count() === 0, 'editor com Foto e Áudio embaixo, como sempre');
     await top(page).locator('[data-act=add-audio]').click(); await wait(page, 600);
     assert(/Toque para gravar/.test(await top(page).locator('.rec-hint').innerText()) && await top(page).locator('[data-sheet=right]').innerText() === 'Usar', 'o gravador espera o toque, com "Usar"');
+    await ctx.close();
+  }
+
+  // ======================= Correções da revisão =======================
+
+  // --- voz: 🎙 tocado enquanto o microfone ainda abre (todo-notes-1) ---
+  // O iPhone demora a abrir o microfone (permissão, sessão de áudio): aqui o getUserMedia leva 700 ms. Um toque no
+  // botão vermelho enquanto diz "Abrindo o microfone…" não pode abrir um segundo gravador, e Salvar / Usar / Cancelar
+  // soltam o microfone (nada continua gravando nem contando o tempo).
+  const SLOW_MIC = () => {
+    const orig = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    window.__mics = [];
+    navigator.mediaDevices.getUserMedia = async (c) => { await new Promise((r) => setTimeout(r, 700)); const s = await orig(c); window.__mics.push(s); return s; };
+    const MR = window.MediaRecorder;
+    window.__recs = [];
+    window.MediaRecorder = class extends MR { constructor(...a) { super(...a); window.__recs.push(this); } };
+    window.MediaRecorder.isTypeSupported = MR.isTypeSupported.bind(MR);
+    const si = window.setInterval; const ci = window.clearInterval;
+    window.__ticks = new Set(); // relógios de 250 ms (o do gravador)
+    window.setInterval = (f, ms, ...a) => { const id = si(f, ms, ...a); if (ms === 250) window.__ticks.add(id); return id; };
+    window.clearInterval = (id) => { window.__ticks.delete(id); return ci(id); };
+  };
+  const micState = (page) => page.evaluate(() => ({ mics: window.__mics.map((s) => (s.getAudioTracks().every((t) => t.readyState === 'ended') ? 'ended' : 'live')), recs: window.__recs.map((r) => r.state), ticks: window.__ticks.size }));
+  const allOff = (st) => st.mics.every((m) => m === 'ended') && st.recs.every((r) => r === 'inactive') && st.ticks === 0;
+  if (want('voz')) {
+    console.log('Revisão: 🎙 tocado enquanto o microfone abre (um gravador só; Salvar/Usar/Cancelar soltam o microfone)');
+    const { ctx, page } = await open(393, 852, { init: SLOW_MIC });
+    await seedNotes(page);
+    await tab(page, 'notes');
+    const v = page.locator('[data-view=notes]');
+    // nota de voz: 🎙 → toque no botão vermelho ainda "Abrindo o microfone…" (o hábito do Layout 1) → Salvar
+    await v.locator('.l2-mic').click(); await wait(page, 250);
+    assert(/Abrindo o microfone/.test(await top(page).locator('.rec-hint').innerText()), 'o gravador abre dizendo "Abrindo o microfone…"');
+    await top(page).locator('.rec-btn').click(); await wait(page, 2200);
+    let st = await micState(page);
+    assert(st.mics.length === 1 && J(st.recs) === J(['recording']) && st.ticks === 1 && /Gravando…/.test(await top(page).locator('.rec-hint').innerText()), `o toque enquanto abria não abre outro microfone; a gravação segue: ${J(st)}`);
+    await shot(page, 'rev-voz-gravando');
+    await top(page).locator('[data-sheet=right]').click(); await wait(page, 1200);
+    st = await micState(page);
+    assert(allOff(st) && await page.locator('.sheet-wrap.open').count() === 0, `"Salvar": o microfone é solto, nada grava nem conta: ${J(st)}`);
+    await wait(page, 1500);
+    assert(J(await micState(page)) === J(st), '… e continua assim');
+    const clip = await page.evaluate(async () => {
+      const { state, getAudio } = await import('./js/store.js');
+      const n = state.notes.filter((x) => x.title === 'Nota de voz').sort((a, b) => b.createdAt - a.createdAt)[0];
+      const buf = await (await fetch(await getAudio(n.audioIds[0]))).arrayBuffer();
+      const ab = await new AudioContext().decodeAudioData(buf);
+      return { n: n.audioIds.length, dur: n.audioDurs[n.audioIds[0]] / 1000, file: ab.duration };
+    });
+    assert(clip.n === 1 && Math.abs(clip.file - clip.dur) < 0.6, `a nota tem um áudio só, do tamanho do que foi gravado (${clip.dur.toFixed(2)} s; arquivo ${clip.file.toFixed(2)} s)`);
+    // Cancelar no meio da gravação (depois do toque duplo): nada é criado e o microfone é solto
+    const n0 = await noteCount(page);
+    await v.locator('.l2-mic').click(); await wait(page, 250);
+    await top(page).locator('.rec-btn').click(); await wait(page, 1500);
+    await top(page).locator('[data-sheet=left]').click(); await wait(page, 1000);
+    st = await micState(page);
+    assert(allOff(st) && await noteCount(page) === n0, `"Cancelar": nada criado, microfone solto: ${J(st)}`);
+    // Cancelar ainda abrindo: o microfone que chega depois também é solto
+    await v.locator('.l2-mic').click(); await wait(page, 200);
+    await top(page).locator('.rec-btn').click(); await wait(page, 100);
+    await top(page).locator('[data-sheet=left]').click(); await wait(page, 1200);
+    st = await micState(page);
+    assert(allOff(st) && await noteCount(page) === n0, `"Cancelar" com o microfone ainda abrindo: nada criado, nada ligado: ${J(st)}`);
+    // editor: 🎙 → toque enquanto abre → "Usar"
+    await v.locator('.fab').click(); await wait(page, 700);
+    const ed = top(page);
+    await ed.locator('.l2-nmb[data-act=add-audio]').click(); await wait(page, 250);
+    await top(page).locator('.rec-btn').click(); await wait(page, 2200);
+    st = await micState(page);
+    assert(st.mics.filter((m) => m === 'live').length === 1 && st.recs.filter((r) => r === 'recording').length === 1, `editor: um microfone só (${J(st)})`);
+    await top(page).locator('[data-sheet=right]').click(); await wait(page, 1200);
+    st = await micState(page);
+    assert(allOff(st) && await ed.locator('.note-audios .aud').count() === 1, `editor: "Usar" põe um áudio na nota e solta o microfone: ${J(st)}`);
+    await ed.locator('[data-sheet=right]').click(); await wait(page, 800);
+    assert(!(await toastShown(page)), 'sem aviso');
+    await ctx.close();
+  }
+  if (want('voz')) {
+    console.log('Revisão: no Layout 1 o gravador continua o de sempre');
+    const { ctx, page } = await open(393, 852, { layout: '1', init: SLOW_MIC });
+    await seedNotes(page);
+    await tab(page, 'notes');
+    await page.locator('[data-view=notes] .fab').click(); await wait(page, 700);
+    await top(page).locator('[data-act=add-audio]').click(); await wait(page, 900);
+    assert(/Toque para gravar/.test(await top(page).locator('.rec-hint').innerText()) && (await micState(page)).mics.length === 0, 'espera o toque (não abre o microfone sozinho)');
+    await top(page).locator('.rec-btn').click(); await wait(page, 1800);
+    let st = await micState(page);
+    assert(st.mics.length === 1 && J(st.recs) === J(['recording']) && /Gravando… toque para parar/.test(await top(page).locator('.rec-hint').innerText()), `um toque grava (${J(st)})`);
+    await top(page).locator('.rec-btn').click(); await wait(page, 900);
+    assert(/Toque em “Usar”/.test(await top(page).locator('.rec-hint').innerText()), 'outro toque para');
+    await top(page).locator('[data-sheet=right]').click(); await wait(page, 900);
+    st = await micState(page);
+    assert(allOff(st) && await top(page).locator('.note-audios .aud').count() === 1, `"Usar" põe o áudio na nota: ${J(st)}`);
+    await ctx.close();
+  }
+
+  // --- rascunho: o texto da barra volta mesmo depois que o app recarrega numa atualização (l1-safety-1) ---
+  if (want('rascunho')) {
+    console.log('Revisão: rascunho da barra depois que o app recarrega (versão nova)');
+    const { ctx, page } = await open(393, 852);
+    await seedTasks(page);
+    const D = await dates(page);
+    await tab(page, 'tasks');
+    const v = page.locator('[data-view=tasks]');
+    await v.locator('.fab').click(); await wait(page, 300);
+    await page.keyboard.type('Comprar lentes');
+    await page.locator(`.l2-tb [data-due="${D.today}"]`).click();
+    await page.locator('.l2-tb-cat').click(); await wait(page, 150);
+    await page.locator('.l2-tb-mopt', { hasText: 'Livros' }).click(); await wait(page, 100);
+    await page.locator('.l2-tb-scrim').click({ position: { x: 40, y: 140 } }); await wait(page, 350);
+    const cursoId = (await task(page, 'Curso de fotografia')).id;
+    await v.locator(`[data-act=sub-add][data-id="${cursoId}"]`).click(); await wait(page, 300);
+    await page.keyboard.type('Módulo 9');
+    await page.locator('.l2-tb-scrim').click({ position: { x: 40, y: 140 } }); await wait(page, 350);
+    // a versão nova assume e o app recarrega a página (location.reload, em js/app.js)
+    await page.reload({ waitUntil: 'networkidle' }); await wait(page, 500);
+    await tab(page, 'tasks');
+    await v.locator('.fab').click(); await wait(page, 300);
+    assert(await page.locator('.l2-tb-in').inputValue() === 'Comprar lentes' && (await page.locator('.l2-tb-cat').innerText()).trim() === 'Livros' && await page.locator('.l2-tb-due.on').innerText() === 'Hoje', 'depois de recarregar, o texto volta (com a categoria e o prazo)');
+    await page.keyboard.press('Enter'); await wait(page, 300);
+    assert((await task(page, 'Comprar lentes'))?.due === D.today, 'e Enter grava a tarefa');
+    await page.keyboard.press('Escape'); await wait(page, 300);
+    await v.locator(`[data-act=sub-add][data-id="${cursoId}"]`).click(); await wait(page, 300);
+    assert(await page.locator('.l2-tb-in').inputValue() === 'Módulo 9', 'o rascunho do "+ Etapa" também volta');
+    await page.locator('.l2-tb-in').fill(''); await page.keyboard.press('Enter'); await wait(page, 350); // vazio: fecha e esquece
+    await page.reload({ waitUntil: 'networkidle' }); await wait(page, 500);
+    await tab(page, 'tasks');
+    await v.locator('.fab').click(); await wait(page, 300);
+    assert(await page.locator('.l2-tb-in').inputValue() === '', 'o que foi gravado não volta depois de recarregar');
+    await page.keyboard.press('Escape'); await wait(page, 300);
+    await v.locator(`[data-act=sub-add][data-id="${cursoId}"]`).click(); await wait(page, 300);
+    assert(await page.locator('.l2-tb-in').inputValue() === '', '… nem o rascunho apagado');
+    await page.keyboard.press('Escape'); await wait(page, 300);
+    // "Mais opções" salvo pelo formulário: nenhum rascunho fantasma depois de recarregar
+    await v.locator('.fab').click(); await wait(page, 300);
+    await page.keyboard.type('Via formulário');
+    await page.locator('.l2-tb [data-tb=more]').click(); await wait(page, 700);
+    await top(page).locator('[data-sheet=right]').click(); await wait(page, 600);
+    await page.reload({ waitUntil: 'networkidle' }); await wait(page, 500);
+    await tab(page, 'tasks');
+    await v.locator('.fab').click(); await wait(page, 300);
+    assert(!!(await task(page, 'Via formulário')) && await page.locator('.l2-tb-in').inputValue() === '', '"Mais opções" salvo: nada volta para a barra');
+    await page.keyboard.press('Escape'); await wait(page, 300);
+    await ctx.close();
+  }
+  if (want('rascunho')) {
+    console.log('Revisão: no Layout 1 nada vai para a sessão');
+    const { ctx, page } = await open(393, 852, { layout: '1' });
+    await seedTasks(page);
+    await tab(page, 'tasks');
+    await page.locator('[data-view=tasks] .fab').click(); await wait(page, 600);
+    assert(/Nova tarefa/.test(await top(page).locator('.sheet-title').innerText()), 'o + abre o formulário de sempre');
+    await top(page).locator('[data-sheet=left]').click(); await wait(page, 500);
+    await page.reload({ waitUntil: 'networkidle' }); await wait(page, 500);
+    assert(await page.evaluate(() => sessionStorage.length) === 0, 'nada guardado na sessão (sessionStorage vazio)');
+    await ctx.close();
+  }
+
+  // --- toque: o que fica logo abaixo de um prazo não é tomado pela área de toque dele (todo-notes-3) ---
+  async function seedTouch(page) {
+    await page.evaluate(async () => {
+      const s = await import('./js/store.js'); const t = await import('./js/time.js');
+      await s.updateSettings({ installHintDismissed: true, lastBackupAt: Date.now() });
+      const T = t.startOfDay(Date.now()); const dk = (d) => t.dateKey(t.addDays(T, d));
+      const cursos = await s.saveCat({ scope: 'task', name: 'Cursos' });
+      const compras = await s.saveCat({ scope: 'task', name: 'Compras' });
+      const viagens = await s.saveCat({ scope: 'task', name: 'Viagens' });
+      const c = await s.saveTaskTree({ title: 'Curso de fotografia', catId: cursos.id, due: dk(12) }, [{ title: 'Módulo 1' }, { title: 'Módulo 2' }, { title: 'Módulo 3' }], true);
+      const cs = s.state.tasks.filter((x) => x.parentId === c.id).sort((a, b) => a.order - b.order);
+      await s.saveTask({ id: cs[0].id, due: dk(2) }); await s.saveTask({ id: cs[2].id, due: dk(3) });
+      const vg = await s.saveTaskTree({ title: 'Viagem a Paraty', catId: viagens.id, due: dk(20) }, [{ title: 'Reservar pousada' }, { title: 'Alugar carro' }], false);
+      const vs = s.state.tasks.filter((x) => x.parentId === vg.id).sort((a, b) => a.order - b.order);
+      await s.saveTask({ id: vs[1].id, due: dk(4) });
+      await s.saveTask({ title: 'Óculos de grau', catId: compras.id, due: dk(0) });
+      await s.saveTask({ title: 'Livro velho', catId: compras.id, done: true, doneAt: Date.now() - 86400000 });
+    });
+    await page.reload({ waitUntil: 'networkidle' }); await wait(page, 500);
+  }
+  /** pontos de cada controle que um prazo (.l2-due) de outra linha toma para si */
+  const stolen = (page, sel) => page.evaluate((sel) => [...document.querySelectorAll(`[data-view=tasks] ${sel}`)].reduce((n, el) => {
+    const r = el.getBoundingClientRect();
+    for (let y = r.top + 0.5; y < r.bottom; y += 1) for (let x = r.left + 0.5; x < r.right; x += 2) { const h = document.elementFromPoint(x, y); if (h && !el.contains(h) && h.closest('.l2-due')) n++; }
+    return n;
+  }, 0), sel);
+  /** um ponto 3 px para dentro da borda de cima do controle, na faixa de x do prazo logo acima dele (onde a área de
+   *  toque do prazo ficava); 'bottom': 3 px acima da borda de baixo, no meio (o ⌃ é redondo) */
+  const edgePoint = (page, sel, i, where) => page.evaluate(([sel, i, where]) => {
+    const el = document.querySelectorAll(`[data-view=tasks] ${sel}`)[i];
+    const r = el.getBoundingClientRect();
+    if (where === 'bottom') return { x: r.left + r.width / 2, y: r.bottom - 3 };
+    const y = r.top + 3;
+    const above = [...document.querySelectorAll('[data-view=tasks] .l2-due')].map((d) => d.getBoundingClientRect()).filter((d) => d.right > r.left && d.left < r.right && d.bottom <= y);
+    const d = above.sort((a, b) => b.bottom - a.bottom)[0];
+    return { x: d ? Math.max(r.left + 4, Math.min(r.right - 4, d.left + 10)) : r.left + r.width / 2, y };
+  }, [sel, i, where]);
+  if (want('toque')) {
+    for (const w of [393, 320]) {
+      console.log(`Revisão: toques logo abaixo de um prazo (${w} pt)`);
+      const { ctx, page } = await open(w, 900);
+      await seedTouch(page);
+      await tab(page, 'tasks');
+      const v = page.locator('[data-view=tasks]');
+      for (const [sel, name] of [['.tsub-add', '"+ Etapa" / "+ Subtarefa"'], ['.tdone-h', '"Feitas"'], ['.tsub-tg', 'o ⌃ das subtarefas'], ['.tchk', 'os ✓']]) {
+        const n = await stolen(page, sel);
+        assert(n === 0, `${name}: nenhum ponto tomado pela área de toque de um prazo (${n})`);
+      }
+      // toques de verdade, onde a área do prazo de cima ficava
+      let p = await edgePoint(page, '.tsub-add', 0, 'top');
+      await page.mouse.click(p.x, p.y); await wait(page, 400);
+      assert(await page.locator('.l2-tb.sub').count() === 1 && await page.locator('.l2-dm-wrap:not(.closing)').count() === 0, '"+ Etapa" (na parte de cima) abre a barra da etapa, não o menu do prazo de cima');
+      await page.keyboard.press('Escape'); await wait(page, 350);
+      p = await edgePoint(page, '.tdone-h', 0, 'top');
+      await page.mouse.click(p.x, p.y); await wait(page, 400);
+      assert(await v.locator('.tdone-h').first().getAttribute('aria-expanded') === 'true' && await page.locator('.l2-dm-wrap:not(.closing)').count() === 0, '"Feitas" (na parte de cima) abre as feitas');
+      p = await edgePoint(page, '.tsub-tg', 0, 'bottom');
+      await page.mouse.click(p.x, p.y); await wait(page, 400);
+      assert(await v.locator('.tsub-tg').first().getAttribute('aria-expanded') === 'false' && await page.locator('.l2-dm-wrap:not(.closing)').count() === 0, 'o ⌃ (na parte de baixo) esconde as subtarefas');
+      // o prazo continua com a área de 44 px logo abaixo dele (onde não há outro controle)
+      const row = v.locator('.trow:not(.tsub)', { hasText: 'Viagem a Paraty' });
+      const db = await row.locator('.l2-due').boundingBox();
+      await page.mouse.click(db.x + 10, db.y + db.height + 8); await wait(page, 350);
+      assert(await page.locator('.l2-dm-wrap:not(.closing)').count() === 1, 'logo abaixo do prazo ainda abre o menu do prazo');
+      await page.locator('.l2-dm-scrim').click({ position: { x: 5, y: 5 } }); await wait(page, 300);
+      // o fundo do prazo fica na coluna do texto (não entra embaixo do ⌃ / da ★)
+      const inCol = await v.locator('.l2-due').evaluateAll((bs) => bs.every((b) => b.getBoundingClientRect().right - parseFloat(getComputedStyle(b, '::before').right) <= b.closest('.row-main').getBoundingClientRect().right + 0.5));
+      assert(inCol, 'o prazo fica na coluna do texto');
+      await shot(page, `rev-toque-${w}`);
+      await ctx.close();
+    }
+  }
+
+  // --- etiqueta: em telas estreitas a etiqueta da categoria encurta e o nome cabe (todo-notes-4) ---
+  async function seedCatTags(page) {
+    await page.evaluate(async () => {
+      const s = await import('./js/store.js'); const t = await import('./js/time.js');
+      await s.updateSettings({ installHintDismissed: true, lastBackupAt: Date.now() });
+      const T = t.startOfDay(Date.now()); const dk = (d) => t.dateKey(t.addDays(T, d));
+      for (const [name, late, today, other] of [['Documentos', 0, 1, 0], ['Livros para ler', 2, 0, 10], ['Documentos do carro', 0, 1, 0], ['Documentos pessoais', 1, 0, 0], ['Cursos', 0, 0, 2]]) {
+        const c = await s.saveCat({ scope: 'task', name });
+        for (let i = 0; i < late; i++) await s.saveTask({ title: `${name} a${i}`, catId: c.id, due: dk(-3) });
+        for (let i = 0; i < today; i++) await s.saveTask({ title: `${name} h${i}`, catId: c.id, due: dk(0) });
+        for (let i = 0; i < other; i++) await s.saveTask({ title: `${name} s${i}`, catId: c.id });
+        await s.setCatCollapsed(c.id, true);
+      }
+    });
+    await page.reload({ waitUntil: 'networkidle' }); await wait(page, 500);
+  }
+  const catHeads = (page) => page.locator('[data-view=tasks] .tcat-h').evaluateAll((hs) => Object.fromEntries(hs.map((h) => {
+    const n = h.querySelector('.tcat-name'); const sm = h.querySelector('.tcat-toggle small'); const tag = h.querySelector('.l2-ctag');
+    // quanto do nome aparece (com "…" se não couber)
+    return [n.textContent, { cut: n.scrollWidth > n.clientWidth + 0.5, shown: n.clientWidth, count: sm.offsetParent ? sm.textContent : null, tag: tag ? tag.textContent.trim() : '', tagW: tag ? Math.round(tag.getBoundingClientRect().width) : 0 }];
+  })));
+  if (want('etiqueta')) {
+    console.log('Revisão: etiqueta das categorias em 320 pt');
+    const { ctx, page } = await open(320, 640);
+    await seedCatTags(page);
+    await tab(page, 'tasks');
+    const hd = await catHeads(page);
+    assert(['Documentos', 'Livros para ler', 'Documentos do carro', 'Documentos pessoais'].every((k) => hd[k].tagW > 0 && hd[k].tagW <= 30), `etiqueta só com o número, na cor dela: ${J(Object.entries(hd).map(([k, x]) => `${k} ${x.tagW}px`))}`);
+    assert(hd.Documentos.tag === '1 vence hoje' && hd['Livros para ler'].tag === '2 atrasadas' && hd['Documentos pessoais'].tag === '1 atrasada', 'as palavras continuam lá para o leitor de tela');
+    assert(hd.Documentos.count === null && hd['Livros para ler'].count === null && hd.Cursos.count === '2' && hd.Cursos.tag === '', 'com a etiqueta, o número cinza de pendentes sai (sem etiqueta, fica)');
+    assert(!hd.Documentos.cut && !hd['Livros para ler'].cut, '"Documentos" e "Livros para ler" aparecem inteiros');
+    // "Documentos do carro" × "Documentos pessoais": aparece mais que o "Documentos " que os dois têm
+    const common = await page.evaluate(() => { const n = document.querySelector('[data-view=tasks] .tcat-name'); const s = document.createElement('span'); s.className = 'tcat-name'; s.style.cssText = 'position:absolute;visibility:hidden'; s.textContent = 'Documentos p…'; n.parentElement.appendChild(s); const w = s.getBoundingClientRect().width; s.remove(); return w; });
+    assert(hd['Documentos do carro'].shown >= common && hd['Documentos pessoais'].shown >= common, `"Documentos do carro" e "Documentos pessoais" dá para distinguir (${hd['Documentos do carro'].shown} e ${hd['Documentos pessoais'].shown} px; precisa de ${Math.ceil(common)})`);
+    const fits = await page.locator('[data-view=tasks] .tcat-h').evaluateAll((hs) => hs.every((x) => { const tag = x.querySelector('.l2-ctag'); return !tag || tag.getBoundingClientRect().right <= x.querySelector('.tcat-add').getBoundingClientRect().left + 0.5; }));
+    assert(fits, 'etiquetas inteiras, antes do +');
+    await shot(page, 'rev-etiqueta-320');
+    await ctx.close();
+  }
+  if (want('etiqueta')) {
+    console.log('Revisão: etiqueta das categorias em 393 pt (texto inteiro, como antes)');
+    const { ctx, page } = await open(393, 852);
+    await seedCatTags(page);
+    await tab(page, 'tasks');
+    const hd = await catHeads(page);
+    assert(hd.Documentos.tag === '1 vence hoje' && hd['Livros para ler'].tag === '2 atrasadas' && hd['Livros para ler'].count === '12' && hd.Documentos.count === '1', `etiqueta inteira e o número: ${J([hd.Documentos.tag, hd['Livros para ler'].tag, hd['Livros para ler'].count])}`);
+    await ctx.close();
+  }
+
+  // --- altura: linhas com subtarefas da mesma altura do Layout 1 (todo-notes-5) ---
+  async function seedSubRows(page) {
+    await page.evaluate(async () => {
+      const s = await import('./js/store.js'); const t = await import('./js/time.js');
+      await s.updateSettings({ installHintDismissed: true, lastBackupAt: Date.now() });
+      const T = t.startOfDay(Date.now()); const dk = (d) => t.dateKey(t.addDays(T, d));
+      const c = await s.saveCat({ scope: 'task', name: 'Viagens' });
+      const mk = async (title, d, n, steps = false) => { const x = await s.saveTaskTree({ title, catId: c.id, due: dk(d) }, Array.from({ length: n }, (_, i) => ({ title: `Parte ${i + 1}` })), steps); await s.setTaskCollapsed(x.id, true); };
+      await mk('Viagem a Paraty', 20, 3); await mk('Mudança', 45, 2); await mk('Festa', 3, 1); await mk('Mala', 1, 3);
+      await mk('Reforma', -12, 2); await mk('Ontem mesmo', -1, 10); await mk('Curso de inglês', 12, 2, true);
+      await s.saveTask({ title: 'Renovar passaporte', catId: c.id, due: dk(61) });
+    });
+    await page.reload({ waitUntil: 'networkidle' }); await wait(page, 500);
+  }
+  const rowInfo = (page) => page.locator('[data-view=tasks] .tcat-list > .trow').evaluateAll((rs) => Object.fromEntries(rs.map((r) => {
+    const d = r.querySelector('.tdue');
+    return [r.querySelector('.row-title').textContent, { h: Math.round(r.getBoundingClientRect().height), due: d?.innerText.trim(), aria: d?.getAttribute('aria-label') || null }];
+  })));
+  if (want('altura')) {
+    const TIME = '2026-12-30T10:00:00-03:00'; // como na revisão: os prazos longe caem em 2027 ("até 19 jan 2027")
+    for (const w of [393, 375, 320]) {
+      console.log(`Revisão: linhas com subtarefas × Layout 1 (${w} pt)`);
+      const l1 = await open(w, 900, { layout: '1', time: TIME });
+      await seedSubRows(l1.page); await tab(l1.page, 'tasks');
+      const a = await rowInfo(l1.page);
+      await l1.ctx.close();
+      const l2 = await open(w, 900, { time: TIME });
+      await seedSubRows(l2.page); await tab(l2.page, 'tasks');
+      const b = await rowInfo(l2.page);
+      const taller = Object.keys(a).filter((k) => b[k].h > a[k].h);
+      assert(!taller.length, `nenhuma linha mais alta que no Layout 1: ${J(Object.keys(a).map((k) => `${k} ${a[k].h}/${b[k].h}`))}`);
+      if (w === 393) {
+        assert(b['Viagem a Paraty'].h === 64 && b['Mudança'].h === 64 && b.Festa.h === 64 && b.Mala.h === 64 && b['Ontem mesmo'].h === 64, 'em 393 pt elas ficam com 64 px, como no Layout 1');
+        assert(b['Viagem a Paraty'].due === 'em 20 dias' && b.Festa.due === 'em 3 dias' && b.Mala.due === 'amanhã' && b.Reforma.due === 'atrasada', `com subtarefas, só o essencial à vista: ${J([b['Viagem a Paraty'].due, b.Festa.due, b.Mala.due, b.Reforma.due])}`);
+        assert(b['Viagem a Paraty'].aria === 'Prazo: em 20 dias · 19 jan (tocar para mudar)' && b.Reforma.aria === 'Prazo: atrasada · 12 dias (tocar para mudar)', 'o texto completo fica no aria-label');
+        assert(b['Renovar passaporte'].due === 'em 61 dias · 1 mar', 'sem subtarefas, o texto inteiro ("em 61 dias · 1 mar")');
+        await l2.page.locator('[data-view=tasks] .trow:not(.tsub)', { hasText: 'Viagem a Paraty' }).locator('.l2-due').click(); await wait(l2.page, 300);
+        const opts = (await l2.page.locator('.l2-dm .l2-dm-opt').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
+        assert(opts.some((x) => x === 'Escolher data… 19 jan'), `a data continua no menu do prazo: ${J(opts)}`);
+        await shot(l2.page, 'rev-altura-393');
+      }
+      await l2.ctx.close();
+    }
+  }
+
+  // --- domingo: no menu do prazo, "Próxima semana" não repete "Amanhã" (todo-notes-8) ---
+  async function dueMenuOn(time, due) {
+    const { ctx, page } = await open(393, 852, { time });
+    await page.evaluate(async (due) => {
+      const s = await import('./js/store.js');
+      await s.updateSettings({ installHintDismissed: true, lastBackupAt: Date.now() });
+      const c = await s.saveCat({ scope: 'task', name: 'Compras' });
+      await s.saveTask({ title: 'Óculos de grau', catId: c.id, due });
+    }, due);
+    await page.reload({ waitUntil: 'networkidle' }); await wait(page, 500);
+    await tab(page, 'tasks');
+    await page.locator('[data-view=tasks] .trow', { hasText: 'Óculos de grau' }).locator('.l2-due').click(); await wait(page, 300);
+    const opts = await page.locator('.l2-dm .l2-dm-opt').evaluateAll((os) => os.map((o) => [o.querySelector('.grow').textContent.trim(), o.querySelector('small').textContent.trim(), o.getAttribute('aria-checked') === 'true']));
+    return { ctx, page, opts };
+  }
+  if (want('domingo')) {
+    console.log('Revisão: menu do prazo no domingo e no sábado');
+    let { ctx, page, opts } = await dueMenuOn('2027-01-03T10:00:00-03:00', '2027-01-04'); // domingo; vence segunda (amanhã)
+    assert(J(opts.map((o) => o[0])) === J(['Hoje', 'Amanhã', 'Escolher data…', 'Sem prazo']), `domingo: sem "Próxima semana" (seria amanhã de novo): ${J(opts.map((o) => o[0]))}`);
+    assert(J(opts.filter((o) => o[2]).map((o) => o[0])) === J(['Amanhã']), 'uma opção marcada só: Amanhã');
+    await page.locator('.l2-dm-scrim').click({ position: { x: 5, y: 5 } }); await wait(page, 300);
+    await page.locator('[data-view=tasks] .fab').click(); await wait(page, 300);
+    assert(!(await page.locator('.l2-tb-r2').innerText()).includes('Próx. seg'), 'a barra também não mostra "Próx. seg" no domingo (a mesma regra)');
+    await ctx.close();
+    ({ ctx, page, opts } = await dueMenuOn('2027-01-02T10:00:00-03:00', '2027-01-04')); // sábado; vence segunda
+    assert(J(opts.map((o) => o[0])) === J(['Hoje', 'Amanhã', 'Próxima semana', 'Escolher data…', 'Sem prazo']) && opts[2][1] === '4 jan', `sábado: "Próxima semana 4 jan" (${J(opts.map((o) => o.slice(0, 2).join(' ')))})`);
+    assert(J(opts.filter((o) => o[2]).map((o) => o[0])) === J(['Próxima semana']), 'uma opção marcada só: Próxima semana');
     await ctx.close();
   }
 

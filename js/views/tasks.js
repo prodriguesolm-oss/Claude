@@ -36,14 +36,28 @@ const pendingTop = (catId = null) => state.tasks.filter((t) => isTopTask(t) && !
 /** Categorias (ordem, nomes): no Layout 2 com o ícone de etiqueta (o de "controles" é dos Ajustes ⚙) */
 const catsBtnL2 = () => html`<button type="button" class="icon-btn l2-ic l2-cats" data-act="cats" aria-label="Categorias (ordem, nomes)">${ic('tag', 'i sm')}</button>`;
 
-/** o prazo vira um botão (abre o menuzinho do prazo); só quando é o prazo da própria tarefa */
-const dueBtnL2 = (id, di) => html`<button type="button" class="tdue ${di.tone} l2-due" data-act="due-menu" data-id="${id}" aria-haspopup="menu" aria-label="Prazo: ${di.label} (tocar para mudar)">${ic('clock', 'i xxs')} <span class="l2-num">${di.label}</span></button>`;
+/** o prazo vira um botão (abre o menuzinho do prazo); só quando é o prazo da própria tarefa.
+ *  `label`: o texto à vista (mais curto numa tarefa com subtarefas); o completo fica no aria-label */
+const dueBtnL2 = (id, di, label = di.label) => html`<button type="button" class="tdue ${di.tone} l2-due" data-act="due-menu" data-id="${id}" aria-haspopup="menu" aria-label="Prazo: ${di.label} (tocar para mudar)">${ic('clock', 'i xxs')} <span class="l2-num">${label}</span></button>`;
 
-/** etiqueta da categoria: "1 atrasada" (vermelha) ou "1 vence hoje" (laranja) — aparece também com ela fechada */
+/**
+ * Numa tarefa com subtarefas o prazo divide a linha com o progresso ("0/3"), e o botão do prazo é mais largo que o
+ * texto do Layout 1: à vista fica só o essencial — "em 20 dias" (no lugar de "em 20 dias · 19 jan" e de "vence em
+ * 3 dias"), "amanhã", "hoje", "atrasada" —, para a linha não passar para baixo e crescer (e caber na coluna em
+ * 320 pt). O texto completo continua no aria-label; a data, no menuzinho do prazo.
+ */
+const dueShortL2 = (di) => (di.n < 0 ? 'atrasada' : di.n === 0 ? 'hoje' : di.n === 1 ? 'amanhã' : `em ${di.n} dias`);
+
+/**
+ * etiqueta da categoria: "1 atrasada" (vermelha) ou "1 vence hoje" (laranja) — aparece também com ela fechada.
+ * Em telas estreitas (≤ 360 pt) o CSS deixa à vista só o número, na cor da etiqueta (as palavras continuam lá para o
+ * leitor de tela), para o nome da categoria caber.
+ */
 function catUrgencyTag(catId, now) {
   const u = urgencyCounts(state, pendingTop(catId), now);
-  if (u.late) return html`<span class="l2-ctag late">${u.late} ${u.late === 1 ? 'atrasada' : 'atrasadas'}</span>`;
-  if (u.today) return html`<span class="l2-ctag today">${u.today} ${u.today === 1 ? 'vence hoje' : 'vencem hoje'}</span>`;
+  const tag = (tone, n, words) => html`<span class="l2-ctag ${tone}"><span>${n}<span class="l2-ctag-w"> ${words}</span></span></span>`;
+  if (u.late) return tag('late', u.late, u.late === 1 ? 'atrasada' : 'atrasadas');
+  if (u.today) return tag('today', u.today, u.today === 1 ? 'vence hoje' : 'vencem hoje');
   return '';
 }
 
@@ -92,7 +106,7 @@ export function taskRow(t, now = Date.now()) {
   // Layout 2: o prazo da própria tarefa vira botão (o que vem de uma etapa continua texto: o toque abre a tarefa)
   const meta = t.done
     ? html`<span class="tdue done">${ic('check', 'i xxs')} ${doneLabel(t, now)}</span>`
-    : di ? (l2 && t.due ? dueBtnL2(t.id, di) : html`<span class="tdue ${di.tone}">${ic('clock', 'i xxs')} ${di.label}</span>`) : '';
+    : di ? (l2 && t.due ? dueBtnL2(t.id, di, subs.length ? dueShortL2(di) : di.label) : html`<span class="tdue ${di.tone}">${ic('clock', 'i xxs')} ${di.label}</span>`) : '';
   const prog = subs.length ? html`<span class="tprog ${pr.done === pr.total ? 'full' : ''}">${ic(t.steps ? 'steps' : 'checklist', 'i xxs')} ${pr.done}/${pr.total}${t.steps ? ' etapas' : ''}</span>` : '';
   const open = subs.length && !t.subCollapsed && !t.done;
   return html`<div class="row trow ${t.done ? 'done' : ''} ${subs.length ? 'has-subs' : ''}" data-act="open-task" data-id="${t.id}" role="button" tabindex="0">
@@ -171,9 +185,12 @@ export function createTasksView() {
         const pendAll = state.tasks.filter((t) => isTopTask(t) && t.catId === cat.id && !t.done).length;
         const collapsed = !!cat.collapsed && !c.filtered;
         const showDone = onlyDone || !!c.q || openDone.has(cat.id);
+        // Layout 2: com a etiqueta à vista, o número de pendentes ganha uma classe (em telas estreitas ele sai, para o
+        // nome caber); sem etiqueta (e no Layout 1) fica o de sempre
+        const ctag = l2 ? catUrgencyTag(cat.id, now) : '';
         return html`<section class="tcat ${collapsed ? 'collapsed' : ''}" data-cat="${cat.id}">
           <div class="tcat-h">
-            <button type="button" class="tcat-toggle" data-act="cat-toggle" data-id="${cat.id}" aria-expanded="${collapsed ? 'false' : 'true'}">${ic('chevDown', 'i sm tcat-chev')}<span class="tcat-name">${cat.name}</span><small>${pendAll || ''}</small>${l2 ? catUrgencyTag(cat.id, now) : ''}</button>
+            <button type="button" class="tcat-toggle" data-act="cat-toggle" data-id="${cat.id}" aria-expanded="${collapsed ? 'false' : 'true'}">${ic('chevDown', 'i sm tcat-chev')}<span class="tcat-name">${cat.name}</span>${ctag ? html`<small class="l2-cnum">${pendAll || ''}</small>${ctag}` : html`<small>${pendAll || ''}</small>`}</button>
             <button type="button" class="tcat-add" data-act="task-add" data-id="${cat.id}" aria-label="Nova tarefa em ${cat.name}">${ic('plus', 'i sm')}</button>
           </div>
           ${collapsed ? '' : html`<div class="group tcat-list">
