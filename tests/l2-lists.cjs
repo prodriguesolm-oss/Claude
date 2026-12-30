@@ -114,7 +114,8 @@ const SLIDERS_PATH = 'M4 21v-7'; // começo do desenho do ícone "sliders" (cont
     const cats = head.querySelector('.l2-tools [data-act=cats]');
     const sort = head.querySelector('.l2-sort .sort-btn');
     const row2 = head.querySelector('.l2-row2');
-    const firstFilter = head.querySelector('.l2-row2 .fdrops > *, .l2-row2 .chips > *');
+    // o primeiro filtro À VISTA (o "Para já" do To do fica escondido quando não há nada vencendo)
+    const firstFilter = [...head.querySelectorAll('.l2-row2 .fdrops > *, .l2-row2 .chips > *')].find((e) => e.getClientRects().length) || null;
     return {
       head: r(head).h, title: tb, row2: r(row2).h,
       h1: h1 ? { text: h1.textContent, visible: inBox(h1), whole: h1.scrollWidth <= h1.clientWidth + 1, font: parseFloat(getComputedStyle(h1).fontSize), right: r(h1).r } : null,

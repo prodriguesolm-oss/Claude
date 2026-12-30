@@ -140,12 +140,11 @@ const TAG = 'M3 12.6V4.5';
     const v = page.locator('[data-view=tasks]');
     const cats = await v.locator('[data-act=cats]').first().innerHTML();
     assert(cats.includes(TAG) && !cats.includes(SLIDERS), 'Categorias com o ícone de etiqueta (os "controles" não aparecem)');
-    // cabeçalho de 2 linhas (frente B) com o botão vindo de cfg.l2Tools num nó próprio: o da linha do título sai
-    await page.evaluate(() => { const h = document.querySelector('[data-view=tasks] header.vh'); const d = document.createElement('div'); d.className = 'test-tools'; d.innerHTML = '<button type="button" class="l2-ic" data-act="cats">x</button>'; h.appendChild(d); });
-    assert(await v.locator('[data-ref=title] [data-act=cats]').isHidden() && await v.locator('.test-tools [data-act=cats]').isVisible(), 'com o botão no nó do cabeçalho, nunca aparecem dois');
-    await page.evaluate(() => document.querySelector('[data-view=tasks] .test-tools').remove());
-    assert(await v.locator('[data-ref=title] [data-act=cats]').isVisible(), 'sem ele, o da linha do título continua');
-    await v.locator('[data-ref=title] [data-act=cats]').click(); await wait(page, 500);
+    // cabeçalho de 2 linhas (frente B): o botão vem de cfg.l2Tools e fica no nó fixo, à esquerda da 🔍 — nunca dois
+    const catsBtns = v.locator('header.vh [data-act=cats]:visible');
+    assert(await catsBtns.count() === 1 && await v.locator('header.vh .l2-xtools [data-act=cats]').isVisible(), 'Categorias aparece uma vez só, no nó fixo do cabeçalho (à esquerda da 🔍)');
+    assert(await v.locator('[data-ref=title] [data-act=cats]').count() === 0, 'a linha do título não tem uma segunda cópia');
+    await v.locator('header.vh .l2-xtools [data-act=cats]').click(); await wait(page, 500);
     assert(/Categorias/.test(await top(page).locator('.sheet-title').innerText()), 'e abre as Categorias (ordem, nomes)');
     await top(page).locator('[data-sheet=left]').click(); await wait(page, 450);
     const now = v.locator('[data-fdrop=now]');
