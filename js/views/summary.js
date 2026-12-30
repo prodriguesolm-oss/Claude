@@ -12,6 +12,7 @@ import {
   CAT_IDS, CAT_NAMES,
 } from '../summary.js';
 import { HOUR, dateKey, parseDateKey, startOfDay, addDays, fmtRange, dayLabel, MONTHS_SHORT, WD_CAP, pad } from '../time.js';
+import { isL2 } from '../layout.js';
 
 // Cores dos gráficos (modo escuro, superfície #1c1c1e), validadas com o verificador de paletas
 // (faixa de luminosidade, croma, separação para daltonismo e contraste):
@@ -40,11 +41,12 @@ const rangeText = (p) => {
 const periodName = (p) => (p.kind === '7d' ? 'últimos 7 dias' : p.kind === '30d' ? 'últimos 30 dias' : rangeText(p));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-/** as entidades do painel, com cor fixa (a cor segue o item, não a posição) */
-function entities(cur) {
+/** as entidades do painel, com cor fixa (a cor segue o item, não a posição).
+ *  prev (só no Layout 2, que compara na própria linha): "Sem classificação" aparece também se só o período anterior teve */
+function entities(cur, prev = null) {
   const groups = summaryGroups(state).map((g, i) => ({ id: `grp:${g.key}`, label: g.label, color: GRP[i] || GRAY }));
   const cats = CAT_IDS.map((c) => ({ id: `cat:${c}`, label: CAT_NAMES[c], color: CAT_COLOR[c] }));
-  if (cur.has('cat:none')) cats.push({ id: 'cat:none', label: CAT_NAMES.none, color: CAT_COLOR.none });
+  if (cur.has('cat:none') || prev?.has('cat:none')) cats.push({ id: 'cat:none', label: CAT_NAMES.none, color: CAT_COLOR.none });
   return { groups, cats };
 }
 
@@ -68,6 +70,49 @@ function meterList(rows, mode) {
     </button>`;
   })}</div>`;
 }
+
+// ---------- Layout 2 — Prático: comparação na própria linha ----------
+const MODE_SHORT = { biz: 'Dia útil' }; // rótulo curto do botão "Total ⇅" em telas estreitas
+
+/**
+ * Diferença curta para o período anterior do mesmo tamanho: { t: '▲ 7h' | '▼ 30 min' | '= igual', say }.
+ * null quando os dois períodos são zero ou não dá para comparar (ex.: por dia útil sem dia útil).
+ * Mesma conta do "▲ 2h vs 7 dias antes" dos detalhes, para a linha e os detalhes nunca discordarem.
+ */
+function deltaShort(curV, prevV) {
+  if (curV == null || prevV == null || (!curV && !prevV)) return null;
+  const d = curV - prevV;
+  if (Math.abs(d) < 60_000) return { t: '= igual', say: 'igual ao período anterior' };
+  const v = fmtHours(Math.abs(d));
+  return d > 0 ? { t: `▲ ${v}`, say: `${v} a mais que no período anterior` } : { t: `▼ ${v}`, say: `${v} a menos que no período anterior` };
+}
+
+/** a lista com uma barra por item, com a diferença em cinza logo abaixo do valor (no fim da linha da barra).
+ *  A diferença tem um espaço fixo no fim de toda barra, então as barras continuam comparáveis entre si. */
+function meterListL2(rows, mode) {
+  const max = Math.max(...rows.map((r) => r.v || 0), 0);
+  return html`<div class="group mlist l2s-list ${mode === 'total' ? '' : 'per'}">${rows.map((r) => {
+    const w = max > 0 ? Math.max((r.v || 0) / max, r.v ? 0.015 : 0) * 100 : 0;
+    return html`<button type="button" class="mrow" data-kpi="${r.id}" aria-label="${r.label}: ${fmtHours(r.v)}${unit(mode)}${r.d ? `, ${r.d.say}` : ''}">
+      <span class="mrow-top"><span class="swatch" style="background:${r.color}"></span><span class="mrow-l">${r.label}</span><b class="mrow-v">${fmtHours(r.v)}<small>${unit(mode)}</small></b>${ic('chevR', 'i sm mrow-go')}</span>
+      <span class="l2s-barline"><span class="mbar"><i style="width:${w.toFixed(2)}%;background:${r.color}"></i></span><span class="l2s-dl" aria-hidden="true">${r.d ? r.d.t : ''}</span></span>
+    </button>`;
+  })}</div>`;
+}
+
+/** "23 – 29 dez · 4 dias úteis · vs 16 – 22 dez" (o "vs" diz com o que o ▲ ▼ de cada linha compara).
+ *  Cada pedaço fica inteiro: numa tela estreita a quebra de linha cai entre eles, nunca no meio de uma data. */
+function capTextL2(p, prevP) {
+  if (!p.days) return rangeText(p);
+  // um dia só: "27 dez" (no lugar de "27 – 27 dez")
+  const range = (x) => (x.days === 1 ? fmtDayShort(x.from) : rangeText(x));
+  const parts = [range(p)];
+  if (p.kind === 'custom') parts.push(plural(p.days, 'dia', 'dias'));
+  parts.push(plural(p.bizDays, 'dia útil', 'dias úteis'));
+  parts.push(`vs ${range({ days: prevP.days, from: p.prevFrom, to: p.prevTo })}`);
+  return parts.map((x, i) => html`${i ? '\u00a0· ' : ''}<span>${x}</span>`);
+}
+const fmtDayShort = (t) => { const d = new Date(t); return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`; };
 
 /** barra "Seu tempo": como as horas do período se dividem (≤ 6 partes, ordem e cores fixas) */
 function timeBar(p, cur, ents, mode) {
@@ -110,7 +155,9 @@ export function createSummaryView() {
 
   function mount(el) {
     root = el;
-    setHTML(root, html`<header class="vh">
+    if (isL2()) mountL2();
+    else {
+      setHTML(root, html`<header class="vh">
         <div class="vh-row"><h1>Resumo</h1><div class="vh-right"><button type="button" class="info-btn sm-info" data-act="info" aria-label="Como o resumo é calculado">${ic('info', 'i')}</button></div></div>
         <div class="chips sm-periods" data-ref="periods"></div>
         <div class="sm-custom" data-ref="custom" hidden>
@@ -120,8 +167,16 @@ export function createSummaryView() {
         <div class="sm-cap" data-ref="cap"></div>
       </header>
       <div class="sm-body" data-ref="body"></div>`);
+    }
     for (const k of ['periods', 'custom', 'mode', 'cap', 'body']) els[k] = root.querySelector(`[data-ref="${k}"]`);
     root.addEventListener('click', (e) => {
+      // Layout 2: "Total ⇅" passa por Total → Por dia → Por dia útil → Total
+      if (isL2() && e.target.closest('[data-act="mode-next"]')) {
+        const i = MODES.findIndex(([v]) => v === mode);
+        mode = MODES[(i + 1) % MODES.length][0];
+        update();
+        return;
+      }
       const pc = e.target.closest('[data-period]');
       if (pc) { period = pc.dataset.period; update(); return; }
       const mc = e.target.closest('[data-mode]');
@@ -140,6 +195,53 @@ export function createSummaryView() {
     });
   }
 
+  /** Layout 2: cabeçalho de 2 linhas (~94 px no lugar de ~179). Linha 1: "Resumo" ⓘ … ⚙ (o ⚙ é tratado pelo
+   *  js/l2.js). Linha 2: [7 dias] [30 dias] [Período] … "Total ⇅". As datas De/até aparecem abaixo só no "Período";
+   *  o intervalo ("23 – 29 dez · 4 dias úteis") desce para o corpo, logo acima de "Seu tempo", e rola junto. */
+  function mountL2() {
+    setHTML(root, html`<header class="vh l2s-head">
+        <div class="l2s-top">
+          <h1>Resumo</h1>
+          <button type="button" class="info-btn l2s-info" data-act="info" aria-label="Como o resumo é calculado">${ic('info', 'i')}</button>
+          <button type="button" class="l2-ic" data-act="l2-settings" aria-label="Ajustes">${ic('gear', 'i')}</button>
+        </div>
+        <div class="l2s-bar">
+          <div class="l2s-periods" data-ref="periods" role="group" aria-label="Período"></div>
+          <button type="button" class="l2s-mode" data-act="mode-next" data-ref="mode"></button>
+        </div>
+        <div class="sm-custom" data-ref="custom" hidden>
+          <label>De <input type="date" name="from"></label><label>até <input type="date" name="to"></label>
+        </div>
+      </header>
+      <div class="sm-body" data-ref="body"></div>`);
+  }
+
+  /** Layout 2: o mesmo painel, com a diferença para o período anterior em cada linha */
+  function renderL2({ p, prevP, cur, prev, ents }) {
+    setHTML(els.periods, html`${PERIODS.map(([v, l]) => html`<button type="button" class="chip ${v === period ? 'on' : ''}" data-period="${v}" aria-pressed="${v === period ? 'true' : 'false'}">${l}</button>`)}`);
+    els.custom.hidden = period !== 'custom';
+    if (period === 'custom') { els.custom.querySelector('[name=from]').value = custom.from; els.custom.querySelector('[name=to]').value = custom.to; }
+    const mi = MODES.findIndex(([v]) => v === mode);
+    const label = MODES[mi][1];
+    const short = MODE_SHORT[mode];
+    els.mode.classList.toggle('has-s', !!short);
+    els.mode.setAttribute('aria-label', `Valores: ${label}. Toque para mostrar ${MODES[(mi + 1) % MODES.length][1].toLowerCase()}`);
+    setHTML(els.mode, html`<span class="l2s-mode-l">${label}</span>${short ? html`<span class="l2s-mode-s">${short}</span>` : ''}${ic('sort', 'i xs')}`);
+
+    const dl = (a, b) => deltaShort(measure(a, p, mode), measure(b, prevP, mode));
+    const prog = mergeAcc(ents.cats.map((c) => cur.get(c.id)));
+    const progD = dl(prog, mergeAcc(ents.cats.map((c) => prev.get(c.id))));
+    const row = (e) => ({ ...e, v: measure(cur.get(e.id), p, mode), d: dl(cur.get(e.id), prev.get(e.id)) });
+    setHTML(els.body, html`
+      <div class="l2s-cap" data-ref="cap">${capTextL2(p, prevP)}</div>
+      ${timeBar(p, cur, ents, mode)}
+      <div class="sec-h sm-sec l2s-sec"><span>Programas</span><button type="button" class="sm-total l2s-total" data-kpi="programas" aria-label="Programas: ${fmtHours(measure(prog, p, mode))}${unit(mode)}, ${plural(prog.count, 'programa', 'programas')}${progD ? `, ${progD.say}` : ''}"><span class="l2s-tv l2-num">${fmtHours(measure(prog, p, mode))}${unit(mode)}</span>${mode === 'total' ? html`<span class="l2s-cnt">&nbsp;· ${plural(prog.count, 'programa', 'programas')}</span>` : ''}${ic('chevR', 'i xs')}${progD ? html`<span class="l2s-tdl l2-num">${progD.t}</span>` : ''}</button></div>
+      ${meterListL2(ents.cats.map(row), mode)}
+      <div class="sec-h sm-sec"><span>Compromissos</span></div>
+      ${ents.groups.length ? meterListL2(ents.groups.map(row), mode)
+        : html`<div class="note sm-empty">Nenhum ainda. No cadastro de um compromisso (ex.: trabalho, dormir), ligue <b>Incluir no resumo</b>.</div>`}`);
+  }
+
   function showTip(seg) {
     const tip = root.querySelector('[data-ref="tip"]');
     if (!tip) return;
@@ -153,12 +255,17 @@ export function createSummaryView() {
     if (!root) return;
     const now = Date.now();
     const p = periodRange(period, now, custom);
-    const prevKeys = daysIn(p.prevFrom, p.prevTo);
+    const l2 = isL2();
+    // Layout 2 (comparação em toda linha): o período anterior vai até o mesmo dia e hora em que este está agora
+    // (ex.: às 10:00 de terça, até as 10:00 da terça anterior) — o dia de hoje, que ainda não acabou, não pesa contra
+    const prevTo = l2 ? Math.min(p.prevTo, addDays(p.to, -Math.max(p.days, 1))) : p.prevTo;
+    const prevKeys = daysIn(p.prevFrom, prevTo);
     const prevP = { days: prevKeys.length, bizDays: prevKeys.filter(isBusinessDay).length };
     const cur = summarize(state, p.from, p.to, now);
-    const prev = summarize(state, p.prevFrom, p.prevTo, now);
-    const ents = entities(cur);
+    const prev = summarize(state, p.prevFrom, prevTo, now);
+    const ents = entities(cur, l2 ? prev : null);
     last = { p, prevP, cur, prev, ents };
+    if (l2) { renderL2(last); return; }
 
     setHTML(els.periods, html`${PERIODS.map(([v, l]) => html`<button type="button" class="chip ${v === period ? 'on' : ''}" data-period="${v}" aria-pressed="${v === period ? 'true' : 'false'}">${l}</button>`)}`);
     els.custom.hidden = period !== 'custom';
@@ -181,7 +288,7 @@ export function createSummaryView() {
     const p = last?.p;
     const holidays = p ? p.dayKeys.filter((k) => { const d = parseDateKey(k).getDay(); return d > 0 && d < 6 && !isBusinessDay(k); }) : [];
     openSheet({
-      title: 'Como o resumo é calculado',
+      title: isL2() ? 'Como é calculado' : 'Como o resumo é calculado', // no Layout 2, o título cabe inteiro ao lado do "Fechar"
       left: 'Fechar',
       className: 'auto-sheet',
       body: html`<div class="sm-help">
@@ -189,7 +296,10 @@ export function createSummaryView() {
         <p><b>Total, por dia e por dia útil:</b> por dia = total ÷ dias do período. Por dia útil = horas feitas em dias úteis ÷ número de dias úteis (segunda a sexta, sem feriados nacionais, Carnaval, Sexta-feira Santa e Corpus Christi)${holidays.length ? `. Neste período: ${holidays.map((k) => `${shortDate(k)} (${holidaysOf(parseDateKey(k).getFullYear()).get(k)})`).join(', ')}` : ''}.</p>
         <p><b>Compromissos:</b> entram os que têm “Incluir no resumo” ligado. Os que têm o mesmo nome contam juntos (ex.: um “Trabalho” semanal e um “Trabalho” único).</p>
         <p><b>Seu tempo:</b> como as horas do período se dividiram entre programas, compromissos e o que ficou sem registro.</p>
-        <p><b>Detalhes:</b> toque em uma linha para ver a comparação com o período anterior, um gráfico por dia e tudo o que foi contado.</p>
+        ${isL2() ? html`<p><b>Total ⇅:</b> cada toque troca a conta: total, por dia e por dia útil.</p>
+        <p><b>▲ ▼ em cada linha:</b> a diferença para o período anterior do mesmo tamanho${p?.days ? ` (${rangeText({ days: p.days, from: p.prevFrom, to: p.prevTo })}${p.to < p.end ? ', até o mesmo dia e hora de agora — assim o dia de hoje, que ainda não acabou, não pesa contra' : ''})` : ''}, na mesma conta (total, por dia ou por dia útil). “=&nbsp;igual” quando não mudou; some quando os dois períodos estão zerados.</p>
+        <p><b>Detalhes:</b> toque em uma linha para ver os números, um gráfico por dia e tudo o que foi contado.</p>`
+        : html`<p><b>Detalhes:</b> toque em uma linha para ver a comparação com o período anterior, um gráfico por dia e tudo o que foi contado.</p>`}
       </div>`,
     });
   }
@@ -268,9 +378,14 @@ function columnChart(p, acc, color) {
     return `${shortDate(b.from)} a ${shortDate(b.to)}`;
   };
   const xLabels = new Set([0, n - 1, Math.floor((n - 1) / 2)]);
+  const l2 = isL2();
   return html`<figure class="colchart"><svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Horas por ${weekly ? 'semana' : 'dia'}">
     ${ticks.map((v) => html`<line x1="${L}" x2="${W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="${v === 0 ? 'cc-base' : 'cc-grid'}"/><text x="${L - 6}" y="${(y(v) + 3.5).toFixed(1)}" class="cc-tick" text-anchor="end">${v === 0 ? '0' : `${Number.isInteger(v) ? v : v.toFixed(1).replace('.', ',')}h`}</text>`)}
     ${bs.map((b, i) => {
+      // Layout 2: a data da última coluna não sai cortada pela borda (com muitas colunas, ela encosta na direita)
+      let lx = L + i * slot + slot / 2;
+      let anchor = 'middle';
+      if (l2 && i === n - 1 && lx + 13 > W) { lx = W; anchor = 'end'; }
       const h = b.ms / HOUR;
       const x = L + i * slot + (slot - bw) / 2;
       const yy = y(h); const hh = Math.max(0, T + plotH - yy);
@@ -279,7 +394,7 @@ function columnChart(p, acc, color) {
       const path = hh > 0 ? `M${x.toFixed(2)} ${(T + plotH).toFixed(2)} V${(yy + r).toFixed(2)} Q${x.toFixed(2)} ${yy.toFixed(2)} ${(x + r).toFixed(2)} ${yy.toFixed(2)} H${(x + bw - r).toFixed(2)} Q${(x + bw).toFixed(2)} ${yy.toFixed(2)} ${(x + bw).toFixed(2)} ${(yy + r).toFixed(2)} V${(T + plotH).toFixed(2)} Z` : '';
       return html`${path ? html`<path d="${path}" fill="${color}"/>` : ''}
         <rect class="col-hit" data-col="${i}" x="${(L + i * slot).toFixed(2)}" y="${T}" width="${slot.toFixed(2)}" height="${plotH}" tabindex="0" aria-label="${lbl(b)}: ${fmtHours(b.ms)}"/>
-        ${xLabels.has(i) ? html`<text x="${(L + i * slot + slot / 2).toFixed(1)}" y="${Hh - 4}" class="cc-tick" text-anchor="middle">${shortDate(b.from)}</text>` : ''}`;
+        ${xLabels.has(i) ? html`<text x="${lx.toFixed(1)}" y="${Hh - 4}" class="cc-tick" text-anchor="${anchor}">${shortDate(b.from)}</text>` : ''}`;
     })}
   </svg><figcaption>Horas em cada dia (o que passa da meia-noite conta nos dois). Toque numa coluna para ver o valor.</figcaption></figure>`;
 }

@@ -1,1 +1,68 @@
-/* Layout 2 — Prático: summary (só vale com html[data-layout="2"]) */
+/* Layout 2 — Prático: Resumo (só vale com html[data-layout="2"]) */
+
+/* ---------- cabeçalho de 2 linhas (~94 px no lugar de ~179) ---------- */
+/* linha 1 (44 px): "Resumo" ⓘ … ⚙ — o ⚙ no mesmo canto de todas as telas */
+html[data-layout="2"] [data-view="summary"] .l2s-top { display: flex; align-items: center; gap: 2px; height: 44px; }
+html[data-layout="2"] [data-view="summary"] .l2s-top h1 { flex: none; margin: 0; font-size: 26px; font-weight: 750; letter-spacing: -.3px; line-height: 1.1; white-space: nowrap; }
+html[data-layout="2"] [data-view="summary"] .l2s-info { position: relative; margin: 0 auto 0 0; }
+html[data-layout="2"] [data-view="summary"] .l2s-info::after { content: ""; position: absolute; inset: -5px; } /* toque de 44 px */
+html[data-layout="2"] [data-view="summary"] .l2s-info .i { width: 20px; height: 20px; }
+
+/* linha 2 (34 px): [7 dias] [30 dias] [Período] … "Total ⇅" (cada toque: Total → Por dia → Por dia útil → Total) */
+html[data-layout="2"] [data-view="summary"] .l2s-bar { display: flex; align-items: center; gap: 8px; height: 34px; }
+html[data-layout="2"] [data-view="summary"] .l2s-periods { display: flex; gap: 6px; min-width: 0; }
+html[data-layout="2"] [data-view="summary"] .l2s-periods .chip { height: 32px; padding: 0 12px; font-size: 14px; }
+html[data-layout="2"] [data-view="summary"] .l2s-mode {
+  position: relative; flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 4px;
+  height: 32px; padding: 0 10px 0 12px; border-radius: 16px; background: var(--fill2); color: var(--accent);
+  font-size: 14px; font-weight: 600; white-space: nowrap;
+}
+/* toque de 44 px, crescendo para baixo (até a borda do cabeçalho) para não invadir o toque do ⚙ logo acima */
+html[data-layout="2"] [data-view="summary"] .l2s-mode::after { content: ""; position: absolute; inset: -1px -4px -11px; }
+html[data-layout="2"] [data-view="summary"] .l2s-mode:active { background: rgba(142, 140, 255, .2); }
+html[data-layout="2"] [data-view="summary"] .l2s-mode-s { display: none; }
+
+/* datas De/até: só no "Período", logo abaixo da linha 2 (como hoje) */
+html[data-layout="2"] [data-view="summary"] .l2s-head .sm-custom { margin-top: 6px; }
+
+/* ---------- corpo ---------- */
+/* o intervalo, em letra pequena logo acima de "Seu tempo" (rola junto) */
+html[data-layout="2"] [data-view="summary"] .l2s-cap { margin: 10px 4px 0; font-size: 12px; color: var(--text2); font-variant-numeric: tabular-nums; }
+html[data-layout="2"] [data-view="summary"] .l2s-cap > span { white-space: nowrap; }
+html[data-layout="2"] [data-view="summary"] .l2s-cap + .card { margin-top: 7px; }
+html[data-layout="2"] [data-view="summary"] .mrow-v { font-variant-numeric: tabular-nums; }
+
+/* comparação na própria linha: a diferença em cinza logo abaixo do valor, no fim da linha da barra.
+   O espaço dela é fixo em toda linha (as barras continuam comparáveis) e não muda a altura da linha. */
+html[data-layout="2"] [data-view="summary"] .l2s-barline { display: flex; align-items: center; gap: 10px; height: 6px; margin: 0 22px 0 18px; }
+html[data-layout="2"] [data-view="summary"] .l2s-barline .mbar { flex: 1; min-width: 0; margin: 0; }
+html[data-layout="2"] [data-view="summary"] .l2s-dl {
+  flex: none; width: 64px; text-align: right; white-space: nowrap; line-height: 6px;
+  font-size: 13px; font-weight: 500; color: var(--l2-info); font-variant-numeric: tabular-nums;
+}
+/* total de Programas: "13h30 · 5 programas › ▲ 11h" (a contagem só no Total: nos modos por dia ela é do período inteiro) */
+html[data-layout="2"] [data-view="summary"] .l2s-sec { gap: 10px; }
+html[data-layout="2"] [data-view="summary"] .l2s-sec > span { flex: none; }
+html[data-layout="2"] [data-view="summary"] .l2s-total { gap: 0; white-space: nowrap; }
+html[data-layout="2"] [data-view="summary"] .l2s-total > .i { margin-left: 3px; }
+html[data-layout="2"] [data-view="summary"] .l2s-tdl { margin-left: 5px; font-weight: 500; color: var(--l2-info); }
+
+/* ---------- telas estreitas: nada cortado ---------- */
+@media (max-width: 389.98px) {
+  /* "Por dia útil ⇅" vira "Dia útil ⇅" */
+  html[data-layout="2"] [data-view="summary"] .l2s-mode.has-s .l2s-mode-l { display: none; }
+  html[data-layout="2"] [data-view="summary"] .l2s-mode.has-s .l2s-mode-s { display: inline; }
+}
+@media (max-width: 359.98px) {
+  html[data-layout="2"] [data-view="summary"] .l2s-bar { gap: 6px; }
+  html[data-layout="2"] [data-view="summary"] .l2s-periods { gap: 5px; }
+  html[data-layout="2"] [data-view="summary"] .l2s-periods .chip { padding: 0 9px; font-size: 13px; }
+  html[data-layout="2"] [data-view="summary"] .l2s-mode { gap: 3px; padding: 0 8px 0 10px; font-size: 13px; }
+  html[data-layout="2"] [data-view="summary"] .l2s-cnt { display: none; }
+  /* nos modos por dia, o "/dia" sai de cada linha (o botão do cabeçalho já diz o modo) para o nome caber inteiro */
+  html[data-layout="2"] [data-view="summary"] .l2s-list.per .mrow-v small { display: none; }
+  /* datas De/até: cabem inteiras */
+  html[data-layout="2"] [data-view="summary"] .l2s-head .sm-custom { gap: 8px; }
+  html[data-layout="2"] [data-view="summary"] .l2s-head .sm-custom label { gap: 4px; font-size: 13px; }
+  html[data-layout="2"] [data-view="summary"] .l2s-head .sm-custom input { padding: 0 4px; font-size: 14px; }
+}
