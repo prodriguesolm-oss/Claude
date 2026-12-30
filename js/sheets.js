@@ -33,6 +33,11 @@ const remindText = (m) => (m === 0 ? 'Notificar na hora do início' : `Notificar
 import { openPlaceDetail } from './placeview.js';
 import { LAYOUTS, LAYOUTS_READY, currentLayout, setLayout } from './layout.js';
 export { openPlaceDetail };
+// Layout 2 (ficha com ações no topo, menu de adicionar com atalhos): só roda com isL2()
+import { isL2 } from './layout.js';
+import { newUndoStep } from './store.js';
+import { markDone } from './reorg.js';
+import { addMenuL2 } from './l2-shortcuts.js';
 
 // ---------- item da agenda ----------
 
@@ -64,7 +69,7 @@ export function openOccurrenceSheet(key) {
         <div class="occ-when">${fmtDayLong(occ.start)}</div>
         <div class="occ-time">${fmtRange(occ.start, occ.end)} <span>· ${fmtDur(dur)}</span></div>
         ${occ.recurring && c ? html`<div class="occ-note">${ic('repeat', 'i xs')} ${slotsSummary(c)}</div>` : ''}
-        ${occ.overridden ? html`<div class="occ-note warnish">${ic('info', 'i xs')} Horário alterado só ${SCOPE_LABEL[occ.freq] || 'desta vez'} (original: ${fmtDateShort(parseDateKey(occ.origDate).getTime())})</div>` : ''}
+        ${occ.overridden ? html`<div class="occ-note warnish">${ic('info', 'i xs')} Horário alterado só ${SCOPE_LABEL[occ.freq] || 'desta vez'} (original: ${fmtDateShort(parseDateKey(occ.origDate).getTime())})</div>` : ''}${isL2() ? heroActsL2(occ, now) : ''}
       </div>
       ${conflicts.length ? html`<div class="warn">${ic('alert', 'i sm')}<div><b>Sobreposto com:</b> ${conflicts.map((o) => `${o.title} (${fmtRange(o.start, o.end)})`).join(', ')}</div></div>` : ''}
       ${isOpt ? html`<div class="planb-box ${occ.status === 'choose' ? 'choose' : ''}">
@@ -91,7 +96,7 @@ export function openOccurrenceSheet(key) {
         <button type="button" data-shift="-1440">−1 dia</button>
         <button type="button" data-act="resched" class="accent-btn">Outro…</button>
       </div>
-      <div class="group-foot qa-foot">${occ.recurring ? `Mudanças aqui valem só ${SCOPE_LABEL[occ.freq]} — as outras ocorrências continuam no horário de sempre.` : 'Dica: na agenda, segure o bloco e arraste para mover; puxe a borda de baixo para mudar a duração.'}</div>
+      ${isL2() && !occ.recurring ? '' : html`<div class="group-foot qa-foot">${occ.recurring ? `Mudanças aqui valem só ${SCOPE_LABEL[occ.freq]} — as outras ocorrências continuam no horário de sempre.` : 'Dica: na agenda, segure o bloco e arraste para mover; puxe a borda de baixo para mudar a duração.'}</div>`}
       <div class="group-label">Reorganizar</div>
       <div class="form-group">
         ${occ.status === 'ongoing' ? html`<button type="button" class="cell" data-act="finish"><span class="cell-ic">${ic('stop', 'i sm')}</span><span class="grow"><span class="cell-title">Terminei agora</span><span class="cell-hint">Encerra às ${fmtHM(Math.floor(now / (5 * MIN)) * 5 * MIN)} e oferece adiantar o que vem depois</span></span></button>` : ''}
@@ -121,6 +126,17 @@ export function openOccurrenceSheet(key) {
   render();
   const unsub = subscribe(() => { if (!ctl.closed) render(); });
   ctl.result.then(unsub);
+
+  // Layout 2: os botões grandes do topo (o resto da ficha continua tratado abaixo, como sempre)
+  if (isL2()) {
+    ctl.body.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-hero]');
+      if (!b) return;
+      e.stopPropagation();
+      if (ctl.l2Busy) return; // um toque de cada vez (a ficha se redesenha antes de fechar: o 2º toque cairia em outro botão)
+      heroActL2(b, key, ctl);
+    }, true);
+  }
 
   ctl.body.addEventListener('click', async (e) => {
     const occ = occByKey(state, key);
@@ -210,6 +226,51 @@ export function openOccurrenceSheet(key) {
   return ctl.result;
 }
 
+// ---------- Layout 2: ações do momento no topo da ficha ----------
+// 1 a 3 botões grandes dentro do cartão colorido, conforme o momento. Cada um faz exatamente o que o item
+// igual da ficha faz (com as mesmas perguntas de conflito). Os que mudam o estado fecham a ficha
+// (para ver o bloco mudar na agenda); +15 e +1 dia deixam a ficha aberta (o horário do topo atualiza).
+
+function heroActsL2(occ, now) {
+  const isOpt = !!occ.opt && occ.opt.of > 1;
+  const b = (act, label, { icon = null, pri = false, more = '' } = {}) => html`<button type="button" class="l2-ha ${pri ? 'pri' : ''}" data-hero="${act}">${icon ? ic(icon, 'i xs', icon === 'stop') : ''}<span>${label}${more ? html`<span class="l2-ha-more">${more}</span>` : ''}</span></button>`;
+  let acts = [];
+  if (occ.status === 'ongoing') acts = [b('finish', 'Terminei', { icon: 'stop', pri: true, more: ' agora' }), b('extend', '+15 min no fim')];
+  else if (occ.status === 'planned') acts = [b('done', isOpt ? 'Fiz esta' : 'Feito', { icon: 'check', pri: true }), b('shift15', '+15 min'), b('shift1d', '+1 dia')];
+  else if (occ.status === 'done') acts = occ.end <= now ? [b('missed', 'Não aconteceu'), b('replace', 'Trocar pelo que fiz…')] : [b('undo', 'Desfazer conclusão')];
+  else if (occ.status === 'missed') acts = [b('done', 'Marcar como feito', { pri: true })];
+  else if (occ.status === 'choose') acts = [b('keep', 'Fiz esta opção', { icon: 'check', pri: true })];
+  return acts.length ? html`<div class="l2-hero-acts">${acts}</div>` : '';
+}
+
+async function heroActL2(btn, key, ctl) {
+  const occ = occByKey(state, key);
+  if (!occ) return;
+  const act = btn.dataset.hero;
+  newUndoStep(); // cada botão é um passo próprio no ↶
+  if (act === 'replace') { ctl.close(); swipeRemove(occ); return; } // o mesmo "Não foi isso que eu fiz…"
+  ctl.l2Busy = true;
+  try {
+    if (act === 'extend' || act === 'shift15' || act === 'shift1d') {
+      const m = act === 'shift1d' ? 1440 : 15;
+      const res = act === 'extend'
+        ? await moveWithConflicts(occ, occ.start, occ.end + m * MIN) // estica só o fim
+        : await moveWithConflicts(occ, occ.start + m * MIN, occ.end + m * MIN);
+      if (res) haptic();
+      return; // a ficha continua aberta (ela se redesenha com o horário novo)
+    }
+    if (act === 'finish') await finishNow(occ); // se abrir um espaço, a agenda mostra "Adiantar" nele
+    else if (act === 'done' || act === 'keep') await markDone(occ);
+    else if (act === 'missed') await setOccStatus(occ, 'missed');
+    else if (act === 'undo') await setOccStatus(occ, 'planned');
+    else return;
+    haptic();
+    ctl.close();
+  } finally {
+    ctl.l2Busy = false;
+  }
+}
+
 // ---------- menu "+" da agenda ----------
 
 /**
@@ -217,6 +278,7 @@ export function openOccurrenceSheet(key) {
  * opts.gap: espaço livre onde o toque caiu -> oferece também "adiantar" o que vem depois.
  */
 export async function openAddChooser(start, { gap = null } = {}) {
+  if (isL2()) return openAddChooserL2(start, { gap });
   const v = await actionSheet({
     title: gap ? 'Este horário está livre' : 'Adicionar à agenda',
     message: start ? `${dayLabel(start)}, ${fmtHM(start)}${gap ? ` · ${fmtDur(gap.gap / MIN)} livres até “${gap.next.title}”` : ''}` : undefined,
@@ -225,6 +287,21 @@ export async function openAddChooser(start, { gap = null } = {}) {
   if (!v) return null;
   if (v === 'pull-next' || v === 'pull-all') return applyPull(gap, v === 'pull-all');
   return addInSlot(v, { start });
+}
+
+/** Layout 2: o mesmo menu, mais baixo — o topo de sempre, a fileira "Atalhos" e as 5 opções numa fileira */
+async function openAddChooserL2(start, { gap = null } = {}) {
+  const r = await addMenuL2({
+    title: gap ? 'Este horário está livre' : 'Adicionar à agenda',
+    message: start ? `${dayLabel(start)}, ${fmtHM(start)}${gap ? ` · ${fmtDur(gap.gap / MIN)} livres até “${gap.next.title}”` : ''}` : undefined,
+    kinds: KIND_ACTIONS,
+    extra: gap ? pullActions(gap) : [],
+    start,
+  });
+  if (!r) return null;
+  if (r.shortcut) return r.result ?? null; // o atalho já criou (ou você desistiu na pergunta de conflito)
+  if (r.value === 'pull-next' || r.value === 'pull-all') { newUndoStep(); return applyPull(gap, r.value === 'pull-all'); }
+  return addInSlot(r.value, { start });
 }
 
 // ---------- ajustes ----------

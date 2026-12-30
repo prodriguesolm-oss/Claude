@@ -5,6 +5,9 @@ import { expand, gapAfter, planPull, SCOPE_LABEL, inHistory } from './schedule.j
 import { actionSheet, toast, esc } from './ui.js'; // toast só para dicas de uso, nunca para anunciar mudanças (há ↶ ↷)
 import { openVisitForm, openEventForm, openItemForm, openCommitmentForm, openPlacePicker, openEventPicker, openGotoPicker } from './forms.js';
 import { MIN, fmtHM, fmtRange, fmtDur, dayLabel, startOfDay, addDays } from './time.js';
+import { setOccStatus } from './store.js';
+import { isL2 } from './layout.js';
+import { addMenuL2 } from './l2-shortcuts.js';
 
 const endOfDay = (t) => addDays(startOfDay(t), 1);
 const short = (t) => (t.length > 24 ? `${t.slice(0, 23)}…` : t);
@@ -88,6 +91,7 @@ export async function swipeRemove(occ) {
   if (wasDone && !isOption) {
     const scope = occ.recurring ? ` (só ${SCOPE_LABEL[occ.freq] || 'desta vez'})` : '';
     const from = inHistory(occ.kind) ? 'da agenda e do Histórico' : 'da agenda';
+    if (isL2()) { await whatDidYouDoL2(occ, from, scope); return { remaining }; }
     const v = await actionSheet({
       title: 'O que você fez nesse horário?',
       message: `“${occ.title}” saiu ${from}${scope}. Registre o que você fez de ${fmtRange(occ.start, occ.end)} (${dayLabel(occ.start)}).`,
@@ -97,6 +101,38 @@ export async function swipeRemove(occ) {
     if (v) await addInSlot(v, { start: occ.start, end: occ.end, replacing: true });
   }
   return { remaining };
+}
+
+/**
+ * Layout 2: o mesmo "O que você fez nesse horário?", com a fileira de atalhos (um toque registra no mesmo
+ * horário, sem formulário) e as 5 opções de sempre numa fileira só.
+ */
+async function whatDidYouDoL2(occ, from, scope) {
+  const prefill = { start: occ.start, end: occ.end, replacing: true };
+  const r = await addMenuL2({
+    title: 'O que você fez nesse horário?',
+    message: `“${occ.title}” saiu ${from}${scope}. Registre o que você fez de ${fmtRange(occ.start, occ.end)} (${dayLabel(occ.start)}).`,
+    kinds: KIND_ACTIONS,
+    cancel: 'Nada — deixar vazio',
+    start: occ.start,
+    end: occ.end,
+    prefill: { replacing: true },
+  });
+  if (r && !r.shortcut && r.value) await addInSlot(r.value, prefill);
+}
+
+/**
+ * Marca como feito (o mesmo que "Marcar como feito" da ficha): numa opção de Plano B, vale como
+ * "Fiz esta opção" — as outras opções saem e esta fica como feita. -> a ocorrência que ficou
+ */
+export async function markDone(occ) {
+  if (occ.opt && occ.opt.of > 1) {
+    const kept = await keepOnly(occ);
+    if (kept && kept.status !== 'done') await setOccStatus(kept, 'done');
+    return kept;
+  }
+  await setOccStatus(occ, 'done');
+  return occ;
 }
 
 // ---------- fechar espaços ("adiantar") ----------

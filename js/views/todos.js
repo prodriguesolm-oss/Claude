@@ -10,6 +10,14 @@ import { openOccurrenceSheet } from '../sheets.js';
 import { expand } from '../schedule.js';
 import { matchScore } from '../util.js';
 import { DAY, startOfDay, dayLabel, fmtDateShort } from '../time.js';
+// Layout 2 — Prático (só roda com isL2()): ✓ de um toque, "Agora · faltam 40 min" e "em 40 min"
+import { isL2 } from '../layout.js';
+import { newUndoStep, setOccStatus } from '../store.js';
+import { occByKey, colorOf, FREQ_LABEL } from '../schedule.js';
+import { markDone } from '../reorg.js';
+import { KIND_ICON } from '../icons.js';
+import { haptic } from '../util.js';
+import { MIN, fmtHM, fmtDur } from '../time.js';
 
 const PAST_DAYS = 60; // compromissos repetidos: de 2 meses para trás…
 const NEXT_DAYS = 90; // …até 3 meses para frente (visitas, eventos e avulsos aparecem todos)
@@ -63,6 +71,88 @@ function todayPending(now = Date.now()) {
 
 let firstShow = true;
 
+// ---------- Layout 2 ----------
+
+const leftText = (end, now) => { const m = Math.ceil((end - now) / MIN); return m <= 5 ? 'termina já' : `faltam ${fmtDur(m)}`; };
+const inText = (start, now) => { const m = Math.ceil((start - now) / MIN); return m <= 0 ? 'agora' : `em ${fmtDur(m)}`; };
+let shownDay = null; // o dia de "Hoje" da última vez que a lista foi desenhada (vira a meia-noite: redesenha)
+
+/** os 2 próximos de hoje (mostram "em 40 min") */
+function nextToday(all, now) {
+  const t0 = startOfDay(now);
+  return new Set(all.filter((o) => o.status === 'planned' && o.start > now && o.start < t0 + DAY)
+    .sort((a, b) => a.start - b.start).slice(0, 2).map((o) => o.key));
+}
+
+/**
+ * Linha de Afazeres no Layout 2: a de sempre, com o círculo ○ de 44 px na ponta direita nos pendentes de hoje
+ * em diante (um toque marca como feito; de novo desfaz, se o horário ainda não passou). No que está acontecendo,
+ * o "Agora" vai para a linha de baixo com quanto falta; os 2 próximos de hoje mostram "em 40 min".
+ * (A linha é um div: o círculo é um botão de verdade dentro dela.)
+ */
+function occRowL2(o, now, soon) {
+  const t0 = startOfDay(now);
+  const place = (o.kind === 'visit' || o.kind === 'event') && o.placeId ? state.places.find((p) => p.id === o.placeId) : null;
+  const sub = o.kind === 'commitment' ? (o.recurring ? `Compromisso ${(FREQ_LABEL[o.freq] || '').toLowerCase()}` : 'Compromisso')
+    : o.kind === 'event' ? o.subtitle
+      : o.kind === 'item' ? (o.subtitle ? `Avulso · ${o.subtitle}` : 'Horário avulso')
+        : 'Visita ao local';
+  const isOpt = !!o.opt && o.opt.of > 1;
+  const pending = (o.status === 'planned' || o.status === 'ongoing' || o.status === 'choose') && o.end > t0;
+  const early = o.status === 'done' && o.end > now; // feito antes da hora: dá para desfazer
+  const ck = pending || early;
+  let line;
+  if (o.status === 'ongoing') line = html`<span class="l2-live" aria-hidden="true"></span><span class="l2-now">Agora · <span class="l2-num" data-l2-left="${o.end}">${leftText(o.end, now)}</span></span>`;
+  else if (soon.has(o.key)) line = html`<span class="l2-soon l2-num" data-l2-soon="${o.start}">${inText(o.start, now)}</span><span class="l2-sep">·</span>${ic(KIND_ICON[o.kind], 'i xs')} ${sub}`;
+  else line = html`${ic(KIND_ICON[o.kind], 'i xs')} ${sub}${o.overridden ? ' · alterado só desta vez' : ''}`;
+  const ckLabel = early ? `Desfazer conclusão: ${o.title}` : isOpt ? `Fiz esta opção: ${o.title}` : `Marcar como feito: ${o.title}`;
+  const right = ck
+    ? html`<button type="button" class="l2-ck ${early ? 'on' : ''}" data-l2-ck="${o.key}" aria-label="${ckLabel}" aria-pressed="${early ? 'true' : 'false'}">${early ? ic('checkCircleFill', 'i') : html`<span class="l2-ck-o"></span>`}</button>`
+    : o.status === 'done' ? ic('checkCircleFill', 'i ok') : o.status === 'missed' ? ic('ban', 'i muted') : '';
+  return html`<div class="row occ-row st-${o.status} ${ck ? 'l2-ckrow' : ''}" data-key="${o.key}" role="button" tabindex="0">
+    <span class="occ-bar c-${colorOf(o)}"></span>
+    <div class="occ-times"><b>${fmtHM(o.start)}</b><span>${fmtHM(o.end)}</span></div>
+    <div class="row-main"><div class="row-title">${isOpt ? html`<span class="opt-tag">${o.opt.letter}</span>` : ''}${o.title}</div><div class="row-sub">${line}</div></div>
+    ${place?.thumb ? html`<img class="occ-ph" src="${place.thumb}" alt="" loading="lazy" decoding="async">` : ''}
+    ${right}
+  </div>`;
+}
+
+let lastCk = { key: null, t: 0 }; // dois toques rápidos no mesmo círculo valem um (não marca e desmarca sem querer)
+
+/** ✓ do Layout 2: marca como feito (numa opção de Plano B, "Fiz esta opção"); de novo, desfaz (se ainda não passou) */
+async function toggleDoneL2(key) {
+  const occ = occByKey(state, key);
+  if (!occ) return;
+  const t = performance.now();
+  if (lastCk.key === key && t - lastCk.t < 600) return;
+  lastCk = { key, t };
+  newUndoStep(); // cada toque é um passo próprio no ↶
+  haptic();
+  if (occ.status === 'done') { if (occ.end > Date.now()) await setOccStatus(occ, 'planned'); return; }
+  if (occ.status === 'missed') return;
+  await markDone(occ);
+}
+
+/**
+ * A cada minuto (Layout 2): atualiza só os textos "faltam"/"em" de Afazeres, sem redesenhar a lista.
+ * -> true quando algo começou ou terminou (ou virou o dia): aí a lista precisa ser redesenhada.
+ */
+export function todosTick(root, now = Date.now()) {
+  if (!root || root.hidden) return false;
+  if (shownDay != null && startOfDay(now) !== shownDay) return true;
+  let stale = false;
+  root.querySelectorAll('[data-l2-left]').forEach((el) => {
+    const end = Number(el.dataset.l2Left);
+    if (end <= now) stale = true; else el.textContent = leftText(end, now);
+  });
+  root.querySelectorAll('[data-l2-soon]').forEach((el) => {
+    const start = Number(el.dataset.l2Soon);
+    if (start <= now) stale = true; else el.textContent = inText(start, now);
+  });
+  return stale;
+}
+
 /** opts.titleRow: a linha de cima (na Agenda, com o alternador Dia | Afazeres) */
 export const createTodosView = (opts = {}) => createListView(Object.assign({
   id: 'todos',
@@ -95,6 +185,9 @@ export const createTodosView = (opts = {}) => createListView(Object.assign({
     if (!c.q && !days.has(today)) days.set(today, []); // "Hoje" sempre aparece (é onde a aba abre)
     const keys = [...days.keys()].sort((a, b) => (c.sort === 'desc' ? b - a : a - b));
     const found = c.filtered ? html`<div class="list-meta">${list.length ? `${list.length} ${list.length === 1 ? 'item' : 'itens'}` : 'Nada encontrado'}</div>` : '';
+    const l2 = isL2();
+    const soon = l2 ? nextToday(all, now) : null;
+    if (l2) shownDay = today;
     return html`${found}${keys.map((k) => {
       const os = days.get(k);
       const rel = dayLabel(k, now);
@@ -102,10 +195,11 @@ export const createTodosView = (opts = {}) => createListView(Object.assign({
       const title = isToday ? 'Hoje' : rel;
       const pend = isToday ? todayPending(now) : 0;
       return html`<div class="sec-h ${k < today ? 'past' : ''} ${isToday ? 'today' : ''}" ${isToday ? html`data-today="1"` : ''}><span>${title}</span><small>${fmtDateShort(k, now)}${k < today ? ' · passado' : ''}${isToday ? ` · ${pend ? `${pend} para hoje` : 'nada pendente'}` : ''}</small></div>
-        <div class="group">${os.length ? os.map((o) => occRow(o)) : html`<div class="note todo-empty">Nada marcado para hoje.</div>`}</div>`;
+        <div class="group">${os.length ? os.map((o) => (l2 ? occRowL2(o, now, soon) : occRow(o))) : html`<div class="note todo-empty">Nada marcado para hoje.</div>`}</div>`;
     })}<div class="todo-tail" aria-hidden="true"></div>`; // espaço no fim: "Hoje" sempre consegue ficar no topo
   },
   onClick: (t) => {
+    if (isL2()) { const ck = t.closest?.('[data-l2-ck]'); if (ck) { toggleDoneL2(ck.dataset.l2Ck); return true; } }
     const row = t.closest?.('[data-key]');
     if (!row) return false;
     openOccurrenceSheet(row.dataset.key);

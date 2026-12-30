@@ -1,1 +1,183 @@
 /* Layout 2 — Prático: agenda (só vale com html[data-layout="2"]) */
+
+/* ---------- cabeçalho: ⚙ e 🔍 no lugar do botão de ajustes (mesma altura; o mês sem o ano atual) ---------- */
+html[data-layout="2"] .ag-top { gap: 8px; }
+html[data-layout="2"] .ag-month { min-width: 0; }
+html[data-layout="2"] .ag-month [data-ref="month"] { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html[data-layout="2"] .ag-tools { flex: none; }
+
+/* ---------- título do dia: quanto falta e o que vem a seguir (sem linha nova) ---------- */
+html[data-layout="2"] .ag-daytitle { flex: 1 1 auto; display: flex; align-items: center; gap: 6px; overflow: visible; }
+html[data-layout="2"] .l2-dt-go,
+html[data-layout="2"] .l2-dt-txt { display: inline-flex; align-items: center; min-width: 0; flex: 0 1 auto; white-space: nowrap; }
+html[data-layout="2"] .l2-dt-txt { overflow: hidden; text-overflow: ellipsis; display: block; }
+html[data-layout="2"] .l2-dt-go {
+  height: 30px; padding: 0 6px 0 10px; border-radius: 15px; background: rgba(255, 255, 255, .07);
+  font-size: 15px; font-weight: 600; color: var(--text);
+}
+html[data-layout="2"] .l2-dt-go:active { background: rgba(255, 255, 255, .14); }
+html[data-layout="2"] .l2-dt-day { flex: none; color: var(--text2); font-weight: 500; }
+html[data-layout="2"] .l2-dt-txt .l2-dt-day { color: var(--text); font-weight: 600; }
+html[data-layout="2"] .l2-dt-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html[data-layout="2"] .l2-dt-when { flex: none; margin-left: .3em; font-weight: 650; }
+html[data-layout="2"] .l2-dt-chev { flex: none; margin-left: 2px; color: var(--text3); }
+/* ⚠ 2 · escolha: botõezinhos à direita do texto (nunca cortados) */
+html[data-layout="2"] .l2-warn-b {
+  position: relative; flex: none; display: inline-flex; align-items: center; gap: 2px; height: 24px; padding: 0 7px;
+  border-radius: 12px; background: rgba(255, 159, 10, .18); color: var(--l2-warn); font-size: 13px; font-weight: 650;
+}
+html[data-layout="2"] .l2-warn-b::after { content: ""; position: absolute; inset: -10px -3px; }
+html[data-layout="2"] .l2-warn-b:active { background: rgba(255, 159, 10, .3); }
+html[data-layout="2"] .l2-warn-b .l2-wi { display: none; width: 13px; height: 13px; }
+/* sem lugar (medido no JS): some o "Hoje ·", a setinha, o "escolha" vira só o ícone e, por fim, o nome */
+html[data-layout="2"] .ag-daytitle.l2-fit1 .l2-dt-day { display: none; }
+html[data-layout="2"] .ag-daytitle.l2-fit2 .l2-dt-chev { display: none; }
+html[data-layout="2"] .ag-daytitle.l2-fit2 .l2-dt-go { padding-right: 9px; }
+html[data-layout="2"] .ag-daytitle.l2-fit3 .l2-warn-b .l2-wl { display: none; }
+html[data-layout="2"] .ag-daytitle.l2-fit3 .l2-warn-b .l2-wi { display: block; }
+html[data-layout="2"] .ag-daytitle.l2-fit3 .l2-warn-b { padding: 0 6px; }
+html[data-layout="2"] .ag-daytitle.l2-fit3 { gap: 5px; }
+html[data-layout="2"] .ag-daytitle.l2-fit4 .l2-dt-t { display: none; }
+html[data-layout="2"] .ag-daytitle.l2-fit4 .l2-dt-when { margin-left: 0; }
+@media (max-width: 380px) {
+  /* telas estreitas: some o "Hoje ·" (a faixa de dias já marca hoje), para o nome do próximo caber */
+  html[data-layout="2"] .l2-dt-go .l2-dt-day { display: none; }
+  html[data-layout="2"] .l2-dt-go { padding-left: 9px; }
+}
+@media (max-width: 360px) {
+  html[data-layout="2"] .l2-dt-go, html[data-layout="2"] .l2-dt-txt { font-size: 14px; }
+  html[data-layout="2"] .l2-dt-chev { display: none; }
+  html[data-layout="2"] .l2-dt-go { padding-right: 9px; }
+  html[data-layout="2"] .ag-sub .seg.mini.ag-mode button { padding: 0 8px; }
+}
+
+/* ---------- faixa de dias: pontinho laranja nos dias que pedem atenção (as bolinhas de baixo continuam) ---------- */
+html[data-layout="2"] .wd-n { position: relative; }
+html[data-layout="2"] .l2-wd-warn {
+  position: absolute; top: 0; right: 0; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--l2-warn); box-shadow: 0 0 0 1.5px #000;
+}
+
+/* ---------- blocos: "faltam 40 min" e o botão do momento (Terminei / Fiz esta) ---------- */
+html[data-layout="2"] .tl-b .l2-left { color: #ff6961; font-weight: 700; }
+html[data-layout="2"] .tl-b-inline .l2-left { font-weight: 700; }
+html[data-layout="2"] .tl-b.l2-act .tl-b-rep,
+html[data-layout="2"] .tl-b.l2-act .tl-grip { display: none; }
+html[data-layout="2"] .tl-b.l2-act.compact .tl-b-t { padding-right: 40px; }
+html[data-layout="2"] .tl-b.l2-pad-t .tl-b-t,
+html[data-layout="2"] .tl-b.l2-pad-s .tl-b-s { padding-right: 98px; }
+html[data-layout="2"] .tl-b.l2-act-c.l2-pad-t .tl-b-t,
+html[data-layout="2"] .tl-b.l2-act-c.l2-pad-s .tl-b-s { padding-right: 42px; }
+/* a camada do botão tem o tamanho do bloco, mas só o botão recebe o toque */
+html[data-layout="2"] .l2-bact { position: absolute; z-index: 7; pointer-events: none; }
+html[data-layout="2"] .l2-bbtn {
+  position: absolute; right: 6px; bottom: 6px; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  height: 28px; padding: 0 11px 0 9px; border-radius: 14px; pointer-events: auto;
+  background: var(--l2-glass); border: .5px solid var(--l2-glass-line); color: #fff;
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: 0 3px 10px rgba(0, 0, 0, .4);
+  font-size: 13px; font-weight: 650; white-space: nowrap; transition: transform .12s;
+}
+html[data-layout="2"] .l2-bbtn::after { content: ""; position: absolute; inset: -8px; } /* toque de 44 px */
+html[data-layout="2"] .l2-bbtn:active { transform: scale(.94); background: rgba(58, 58, 60, .92); }
+html[data-layout="2"] .l2-bbtn .i { width: 11px; height: 11px; }
+html[data-layout="2"] .l2-bact.c .l2-bbtn { width: 32px; padding: 0; }
+html[data-layout="2"] .l2-bact.c .l2-bbtn span { display: none; }
+html[data-layout="2"] .l2-bact.short .l2-bbtn { bottom: auto; top: 50%; margin-top: -14px; right: 4px; }
+/* some enquanto você arrasta, redimensiona ou desliza o bloco (e com o bloco selecionado, das bolinhas) */
+html[data-layout="2"] .drag-mode .l2-bact,
+html[data-layout="2"] .tl-b.sel + .l2-bact,
+html[data-layout="2"] .tl-b.dragging + .l2-bact,
+html[data-layout="2"] .tl-b.swiping + .l2-bact { display: none; }
+@media (max-width: 360px) {
+  /* telas estreitas: só o ■ / ✓ */
+  html[data-layout="2"] .l2-bbtn { width: 32px; padding: 0; }
+  html[data-layout="2"] .l2-bbtn span { display: none; }
+  html[data-layout="2"] .tl-b.l2-pad-t .tl-b-t,
+  html[data-layout="2"] .tl-b.l2-pad-s .tl-b-s { padding-right: 42px; }
+}
+
+/* ⚠ / "escolha" levam ao bloco, que pisca uma vez (com "Reduzir movimento", não pisca) */
+@keyframes l2blink {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 159, 10, 0); filter: none; }
+  45% { box-shadow: 0 0 0 3px var(--l2-warn), 0 0 18px rgba(255, 159, 10, .55); filter: brightness(1.45); }
+}
+html[data-layout="2"] .tl-b.l2-blink { z-index: 9; animation: l2blink .9s ease-in-out .3s 1; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-layout="2"] .tl-b.l2-blink { animation: none; }
+}
+
+/* ---------- "Adiantar" com as escolhas direto, na mesma pílula de 34 px ---------- */
+html[data-layout="2"] .l2-gap .tl-gap-go { padding: 0 10px 0 8px; }
+html[data-layout="2"] .l2-gap-l { display: block; min-width: 0; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-layout="2"] .l2-gap .l2-gap-all { position: relative; padding: 0 11px; }
+html[data-layout="2"] .l2-gap .l2-gap-all::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; border-left: .5px solid rgba(142, 140, 255, .45); }
+@media (max-width: 360px) {
+  html[data-layout="2"] .l2-gap-l { max-width: 150px; }
+}
+
+/* ---------- ficha do bloco: 1 a 3 botões grandes no cartão colorido do topo ---------- */
+html[data-layout="2"] .l2-hero-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+html[data-layout="2"] .l2-ha {
+  flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 12px;
+  border-radius: 12px; background: rgba(255, 255, 255, .15); color: #fff; font-size: 15px; font-weight: 650; white-space: nowrap;
+  transition: transform .12s, background .12s;
+}
+html[data-layout="2"] .l2-ha.pri { background: #fff; color: #000; }
+html[data-layout="2"] .l2-ha:active { transform: scale(.97); background: rgba(255, 255, 255, .25); }
+html[data-layout="2"] .l2-ha.pri:active { background: rgba(255, 255, 255, .8); }
+html[data-layout="2"] .l2-ha .i.fill { width: 12px; height: 12px; }
+@media (max-width: 360px) {
+  html[data-layout="2"] .l2-ha { font-size: 14px; padding: 0 10px; }
+  html[data-layout="2"] .l2-ha-more { display: none; } /* "Terminei agora" vira "Terminei" */
+}
+
+/* ---------- menu de adicionar: topo de sempre + fileira "Atalhos" + as 5 opções numa fileira ---------- */
+html[data-layout="2"] .l2-add .as-group { display: flex; flex-wrap: wrap; }
+html[data-layout="2"] .l2-add .as-head { flex: 0 0 100%; min-width: 0; } /* (a fileira de atalhos rola; não alarga o menu) */
+html[data-layout="2"] .l2-add .as-group > .as-btn { flex: 0 0 100%; }
+html[data-layout="2"] .l2-add .as-group > .as-btn.l2-kind {
+  flex: 1 1 0; width: auto; min-width: auto; flex-direction: column; gap: 5px; min-height: 64px; padding: 9px 5px 8px;
+  border-top: 0; font-size: 12px; font-weight: 600; letter-spacing: -.1px;
+}
+html[data-layout="2"] .l2-add .as-btn.l2-kind .i { width: 24px; height: 24px; }
+html[data-layout="2"] .l2-add .as-btn.l2-kind .as-lbl { white-space: nowrap; }
+html[data-layout="2"] .l2-add .as-group > .as-btn.l2-row { border-top: .5px solid var(--sep); }
+html[data-layout="2"] .l2-add .as-btn.l2-hide { display: none; }
+html[data-layout="2"] .l2-sc { margin: 10px -16px 0; text-align: left; }
+html[data-layout="2"] .l2-sc-h { padding: 0 16px; margin-bottom: 6px; font-size: 12px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; color: var(--text3); }
+html[data-layout="2"] .l2-sc-row {
+  display: flex; gap: 8px; overflow-x: auto; padding: 0 16px 2px; scroll-padding: 16px;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+}
+html[data-layout="2"] .l2-sc-row::-webkit-scrollbar { display: none; }
+html[data-layout="2"] .l2-sc-b { height: 38px; border-radius: 19px; padding: 0 14px 0 10px; font-size: 15px; }
+html[data-layout="2"] .l2-sc-b .i { width: 18px; height: 18px; }
+html[data-layout="2"] .l2-sc-b small { display: inline; margin: 0; font-size: 13px; font-weight: 500; color: rgba(201, 200, 255, .72); }
+html[data-layout="2"] .l2-sc-b:active { background: rgba(142, 140, 255, .3); }
+html[data-layout="2"] .l2-sc-l { font-variant-numeric: tabular-nums; }
+html[data-layout="2"] .l2-sc-ph { flex: none; width: 24px; height: 24px; border-radius: 12px; object-fit: cover; }
+html[data-layout="2"] .l2-sc-ph.ph {
+  display: grid; place-items: center; font-size: 10px; font-weight: 700; color: #fff;
+  background: linear-gradient(135deg, hsl(var(--h, 250) 55% 42%), hsl(calc(var(--h, 250) + 40) 60% 30%));
+}
+@media (max-width: 360px) {
+  html[data-layout="2"] .l2-add .as-group > .as-btn.l2-kind { font-size: 11px; letter-spacing: -.2px; }
+}
+
+/* ---------- Afazeres: ✓ de um toque, "Agora · faltam 40 min" e "em 40 min" ---------- */
+html[data-layout="2"] .occ-row.l2-ckrow { padding-right: 2px; }
+html[data-layout="2"] .l2-ck {
+  flex: none; width: 44px; height: 44px; margin: -6px 0 -6px -6px; display: grid; place-items: center; border-radius: 22px;
+  color: var(--text3); transition: transform .12s;
+}
+html[data-layout="2"] .l2-ck:active { transform: scale(.86); }
+html[data-layout="2"] .l2-ck-o { width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(235, 235, 245, .42); }
+html[data-layout="2"] .l2-ck.on { color: var(--green); }
+html[data-layout="2"] .l2-ck.on .i { width: 26px; height: 26px; }
+html[data-layout="2"] .row-sub .l2-live { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--l2-now); }
+html[data-layout="2"] .row-sub .l2-now { font-weight: 600; }
+html[data-layout="2"] .row-sub .l2-soon { flex: none; font-weight: 600; }
+html[data-layout="2"] .row-sub .l2-sep { flex: none; }
+@media (max-width: 360px) {
+  html[data-layout="2"] .occ-row.l2-ckrow .occ-ph { display: none; } /* o título cabe */
+}

@@ -719,6 +719,44 @@ export async function createGotoItem(regionId, { start = defaultStart(), minutes
 }
 
 /**
+ * Cria uma visita ao local (o mesmo que salvar o "Agendar visita"), perguntando o que fazer se bater com
+ * outro horário. Usado pelos atalhos do Layout 2. -> a visita salva, ou undefined se desistiu.
+ */
+export async function createVisitAt(placeId, { start = defaultStart(), minutes = 120, prefill = {} } = {}) {
+  const pl = state.places.find((p) => p.id === placeId);
+  if (!pl) return undefined;
+  const end = start + minutes * MIN;
+  let res = { start, end, moves: [] };
+  if (!freeSlot(prefill)) {
+    res = await resolveConflicts({ key: 'new', start, end, title: pl.name });
+    if (!res) return undefined;
+  }
+  const saved = await saveVisit({ placeId, start: res.start, end: res.end });
+  await applyMoves(res.moves);
+  await afterSave(prefill, `visit:${saved.id}`);
+  return saved;
+}
+
+/**
+ * Cria um horário avulso só com o título (o mesmo que salvar o "Horário avulso"), perguntando o que fazer
+ * se bater com outro horário. Usado pelos atalhos do Layout 2. -> o item salvo, ou undefined se desistiu.
+ */
+export async function createItemAt(title, { start = defaultStart(), minutes = 60, prefill = {} } = {}) {
+  const t = String(title || '').trim();
+  if (!t) return undefined;
+  const end = start + minutes * MIN;
+  let res = { start, end, moves: [] };
+  if (!freeSlot(prefill)) {
+    res = await resolveConflicts({ key: 'new', start, end, title: t });
+    if (!res) return undefined;
+  }
+  const saved = await saveItem({ title: t, note: '', start: res.start, end: res.end });
+  await applyMoves(res.moves);
+  await afterSave(prefill, `item:${saved.id}`);
+  return saved;
+}
+
+/**
  * Lista das regiões e sub-regiões (com busca) e a duração do deslocamento. Tocar numa delas cria o
  * horário avulso "Ir para <região>" no horário escolhido — sem digitar nada.
  */

@@ -18,6 +18,18 @@ import {
   MIN, DAY, startOfDay, addDays, startOfWeek, dateKey, parseDateKey, atMinutes, fmtDayLong, fmtRange, fmtHM, fmtDur,
   dayLabel, MONTHS, MONTHS_SHORT, WD_LETTER, WD_LONG, cap, roundUp, minutesOfDay, pad,
 } from '../time.js';
+// Layout 2 — Prático (só roda com isL2()): ações no bloco, "quanto falta" no título, avisos na faixa de dias
+import { isL2 } from '../layout.js';
+import { WD_CAP } from '../time.js';
+import { finishNow, markDone, applyPull, pullActions } from '../reorg.js';
+import { todosTick } from './todos.js';
+
+/** "faltam 40 min" (nos últimos 5 minutos, "termina já") */
+const leftText = (end, now) => { const m = Math.ceil((end - now) / MIN); return m <= 5 ? 'termina já' : `faltam ${fmtDur(m)}`; };
+/** "em 40 min", "em 1h30" */
+const inText = (start, now) => { const m = Math.ceil((start - now) / MIN); return m <= 0 ? 'agora' : `em ${fmtDur(m)}`; };
+const reduceMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const WARN_DAYS = 22; // pontinho de aviso na faixa de dias: de hoje até 3 semanas à frente
 
 const PX = 1; // pixels por minuto (60px por hora)
 // v23: a linha do tempo é contínua — rolando para cima ou para baixo você passa pelos outros dias.
@@ -71,7 +83,7 @@ export function createAgendaView() {
           <label class="ag-month"><span data-ref="month"></span>${ic('chevDown', 'i sm accent')}<input type="date" data-ref="jump" aria-label="Ir para uma data"></label>
           <div class="ag-tools">
             <button type="button" class="pill" data-act="today">Hoje</button>
-            <button type="button" class="icon-btn" data-act="settings" aria-label="Ajustes">${ic('sliders', 'i sm')}</button>
+            ${isL2() ? html`<button type="button" class="l2-ic" data-act="l2-find" aria-label="Buscar nos afazeres">${ic('search', 'i')}</button><button type="button" class="l2-ic" data-act="l2-settings" aria-label="Ajustes">${ic('gear', 'i')}</button>` : html`<button type="button" class="icon-btn" data-act="settings" aria-label="Ajustes">${ic('sliders', 'i sm')}</button>`}
           </div>
         </div>
         <div class="ag-weekwrap"><div class="ag-week" data-ref="week" aria-label="Dias (deslize para os lados)"></div></div>
@@ -102,7 +114,7 @@ export function createAgendaView() {
     root.addEventListener('touchend', lift, { passive: true });
     root.addEventListener('touchcancel', lift, { passive: true });
     // trocar de dia deslizando só fora dos blocos (deslizar um bloco para a esquerda tira ele da agenda)
-    bindSwipe(els.body, (dir) => { if (mode === 'day') select(addDays(selected, dir)); }, (t) => !t.closest('.tl-b'));
+    bindSwipe(els.body, (dir) => { if (mode === 'day') select(addDays(selected, dir)); }, (t) => !t.closest('.tl-b') && !(isL2() && t.closest('.l2-bact')));
     bindDrag(els.body);
     onUndoChange(syncUndo);
     syncUndo();
@@ -165,6 +177,7 @@ export function createAgendaView() {
       onBlockTap(block.dataset.key);
       return;
     }
+    if (isL2()) { const l2b = t.closest('[data-act^="l2-"]'); if (l2b) { onL2Act(l2b); return; } }
     const act = t.closest('[data-act]')?.dataset.act;
     switch (act) {
       case 'undo': setGapHint(null); haptic(); await undo(); return;
@@ -199,6 +212,69 @@ export function createAgendaView() {
       showGhost(tl, min, at);
       openAddChooser(at, { gap: gapAt(at) });
     }
+  }
+
+  // ---------- Layout 2: botões novos da Agenda ----------
+
+  /** um toque num botão do Layout 2 (o 🔍 precisa abrir o teclado dentro deste mesmo toque: nada de await antes) */
+  async function onL2Act(b) {
+    const act = b.dataset.act;
+    const key = b.dataset.l2Key;
+    if (act === 'l2-find') { openTodosSearch(); return; }
+    if (act === 'l2-next') { if (key) openOccurrenceSheet(key); return; }
+    if (act === 'l2-warn') { goToWarning(b.dataset.warn); return; }
+    if (act === 'l2-pull') {
+      const h = getGapHint();
+      const g = h && findGap(h.from, { excludeKey: h.excludeKey });
+      setGapHint(null);
+      if (!g) return;
+      newUndoStep();
+      haptic();
+      await applyPull(g, b.dataset.all === '1');
+      return;
+    }
+    if (act === 'l2-finish' || act === 'l2-keep') {
+      if (suppressClick || b.disabled) return; // (o fim de um arraste não vira toque)
+      const occ = key && occByKey(state, key);
+      if (!occ) return;
+      b.disabled = true;
+      newUndoStep();
+      haptic();
+      try {
+        if (act === 'l2-finish') { if (occ.status === 'ongoing') await finishNow(occ); } // se abrir um espaço, aparece o "Adiantar"
+        else if (occ.status === 'choose') await markDone(occ); // "Fiz esta": fica só esta opção, feita
+      } finally { b.disabled = false; }
+    }
+  }
+
+  /** 🔍 da Agenda: abre Afazeres já com a busca ativa (o teclado abre no mesmo toque) */
+  function openTodosSearch() {
+    setMode('todos');
+    const box = els.todos;
+    // o 🔍 da lista (cabeçalho do Layout 2), se houver; senão o campo de busca de sempre
+    const btn = box.querySelector('[data-act="l2-search"], [data-l2-search]');
+    if (btn) { btn.click(); return; }
+    const input = box.querySelector('input[name=q]');
+    if (input) input.focus();
+  }
+
+  /** ⚠ / "escolha" do título: rola até o primeiro bloco com o problema, que pisca uma vez */
+  function goToWarning(kind) {
+    const ds = selected;
+    const de = addDays(ds, 1);
+    const sel = kind === 'choose' ? '.tl-b.st-choose' : '.tl-b.conflict';
+    const el = [...els.body.querySelectorAll(sel)]
+      .filter((x) => Number(x.dataset.start) < de && Number(x.dataset.end) > ds)
+      .sort((a, b) => Number(a.dataset.start) - Number(b.dataset.start))[0];
+    if (!el) return;
+    const still = reduceMotion();
+    const delta = el.getBoundingClientRect().top - (els.head.getBoundingClientRect().bottom + 16);
+    root.scrollTo({ top: Math.max(0, root.scrollTop + delta), behavior: still ? 'auto' : 'smooth' });
+    if (still) return; // "Reduzir movimento": sem piscar
+    el.classList.remove('l2-blink');
+    void el.offsetWidth;
+    el.classList.add('l2-blink');
+    el.addEventListener('animationend', () => el.classList.remove('l2-blink'), { once: true });
   }
 
   /** toque simples abre a ficha; toque triplo (no mesmo bloco) oferece um Plano B */
@@ -279,7 +355,10 @@ export function createAgendaView() {
   }
 
   /** a cada minuto: a linha do "agora" anda (a lista de Afazeres só muda quando algo muda) */
-  function tick() { if (mode === 'day') update(); }
+  function tick() {
+    if (mode === 'day') update();
+    else if (isL2() && todosTick(els.todos)) todos.update(); // Layout 2: "faltam"/"em" de Afazeres (só redesenha quando algo começa ou termina)
+  }
 
   /** ao voltar para a aba: em Afazeres, volta para "Hoje" (como a antiga aba fazia) */
   function onShow() {
@@ -316,12 +395,14 @@ export function createAgendaView() {
       }
     }
     const today = startOfDay(Date.now());
+    const warn = isL2() ? warnDays(today) : null; // Layout 2: dias com horários sobrepostos ou opção para escolher
     const cells = [];
     for (let d = sStart; d < sEnd; d = addDays(d, 1)) {
       const dd = new Date(d);
-      cells.push(html`<button type="button" class="wd ${d === selected ? 'sel' : ''} ${d === today ? 'today' : ''} ${dd.getDate() === 1 ? 'm1' : ''}" data-day="${d}" aria-label="${fmtDayLong(d)}">
+      const w = !!warn?.has(d);
+      cells.push(html`<button type="button" class="wd ${d === selected ? 'sel' : ''} ${d === today ? 'today' : ''} ${dd.getDate() === 1 ? 'm1' : ''}" data-day="${d}" aria-label="${fmtDayLong(d)}${w ? ' · tem horários sobrepostos ou uma opção para escolher' : ''}">
         <span class="wd-l">${WD_LETTER[dd.getDay()]}</span>
-        <span class="wd-n">${dd.getDate()}</span>
+        <span class="wd-n">${dd.getDate()}${w ? html`<i class="l2-wd-warn" aria-hidden="true"></i>` : ''}</span>
         <span class="wd-dots">${(dots.get(d) || []).map((c) => html`<i class="c-${c}"></i>`)}</span>
       </button>`);
     }
@@ -332,6 +413,25 @@ export function createAgendaView() {
     if (anchor != null && cw) els.week.scrollLeft = dayDiff(sStart, anchor) * cw;
     else if (same && !revealPending) els.week.scrollLeft = left; // continua onde você deixou
     if (revealPending) revealSelected(false);
+  }
+
+  /**
+   * Layout 2: dias (de hoje até 3 semanas à frente) que pedem atenção — horários sobrepostos (o mesmo ⚠ do
+   * título do dia) ou um Plano B esperando escolha. -> Set de inícios de dia
+   */
+  function warnDays(today) {
+    const out = new Set();
+    const lo = Math.max(today, sStart);
+    const hi = Math.min(addDays(today, WARN_DAYS), sEnd);
+    if (lo >= hi) return out;
+    const occs = expand(state, lo, hi);
+    for (let d = lo; d < hi; d = addDays(d, 1)) {
+      const de = addDays(d, 1);
+      const day = occs.filter((o) => o.start < de && o.end > d);
+      if (day.some((o) => o.status === 'choose')
+        || layoutColumns(day.map((o) => ({ o, s: o.start, e: o.end }))).some((i) => i.conflict)) out.add(d);
+    }
+    return out;
   }
 
   /** a faixa mostra a semana do dia atual (se ele não estiver aparecendo) */
@@ -360,6 +460,12 @@ export function createAgendaView() {
     if (selected < first || selected >= addDays(first, 7)) d = addDays(first, 3);
     const dd = new Date(d);
     els.month.textContent = `${MONTHS[dd.getMonth()]} ${dd.getFullYear()}`;
+    if (isL2()) { // Layout 2: só o mês no ano atual ("Dezembro"), para caber o ⚙ e a 🔍 em 320 pt
+      const thisYear = dd.getFullYear() === new Date().getFullYear();
+      els.month.textContent = thisYear ? MONTHS[dd.getMonth()] : `${MONTHS[dd.getMonth()]} ${dd.getFullYear()}`;
+      // outro ano que não cabe inteiro ("Setembro 2027"): o mês abreviado ("Set 2027"), sem cortar
+      if (!thisYear && els.month.scrollWidth > els.month.clientWidth + 1) els.month.textContent = `${MONTHS_SHORT[dd.getMonth()]} ${dd.getFullYear()}`;
+    }
     els.jump.value = dateKey(selected);
   }
 
@@ -477,6 +583,7 @@ export function createAgendaView() {
 
   /** título do dia atual: "Hoje, 24 dez · 5 itens" (+ conflitos / opções para escolher) */
   function renderDayTitle(now = Date.now()) {
+    if (isL2()) { renderDayTitleL2(now); return; }
     const ds = selected;
     const de = addDays(ds, 1);
     const occs = expand(state, ds, de, now).filter((o) => o.start < de && o.end > ds);
@@ -488,6 +595,76 @@ export function createAgendaView() {
     const rel = dayLabel(ds, now);
     const title = rel === 'Hoje' || rel === 'Amanhã' || rel === 'Ontem' ? `${rel}, ${dd.getDate()} ${MONTHS_SHORT[dd.getMonth()]}` : shortDay;
     setHTML(els.daytitle, html`${title}${active && !toChoose ? html` <span class="muted">· ${active} ${active === 1 ? 'item' : 'itens'}</span>` : ''}${!active ? html` <span class="muted">· livre</span>` : ''}${conflicts ? html` <span class="warn-text">· ${ic('alert', 'i xxs')} ${conflicts}</span>` : ''}${toChoose ? html` <span class="choose-text">· escolha ${toChoose === 1 ? 'a opção' : `${toChoose} opções`}</span>` : ''}`);
+  }
+
+  /**
+   * Layout 2: o título do dia responde "quanto falta?" sem conta (nenhuma linha nova):
+   *  - hoje: "Hoje · Trabalho em 40 min ›" (toque abre a ficha), "Hoje · Almoço termina em 40 min",
+   *    "Praia ou Museu em 1h" (Plano B), "Hoje · nada mais na agenda";
+   *  - outros dias: "Sáb · em 4 dias · 3 itens", "Dom · há 2 dias · 4 feitos";
+   *  - ⚠ (sobrepostos) e "escolha" (Plano B que passou) viram botõezinhos que levam ao bloco.
+   */
+  function renderDayTitleL2(now) {
+    const ds = selected;
+    const de = addDays(ds, 1);
+    const occs = expand(state, ds, de, now).filter((o) => o.start < de && o.end > ds);
+    const conflicts = layoutColumns(occs.map((o) => ({ o, s: o.start, e: o.end }))).filter((i) => i.conflict).length;
+    const toChoose = new Set(occs.filter((o) => o.status === 'choose').map((o) => o.opt?.g)).size;
+    const today = startOfDay(now);
+    let main;
+    if (ds === today) {
+      const live = occs.filter((o) => o.status !== 'done' && o.status !== 'missed' && o.status !== 'choose');
+      const next = live.filter((o) => o.start > now).sort((a, b) => a.start - b.start)[0];
+      const cur = live.filter((o) => o.status === 'ongoing').sort((a, b) => a.end - b.end)[0];
+      const go = (key, name, when, tone) => html`<button type="button" class="l2-dt-go" data-act="l2-next" data-l2-key="${key}"><span class="l2-dt-day">Hoje ·&nbsp;</span><span class="l2-dt-t">${name}</span><span class="l2-dt-when l2-num ${tone}">${when}</span>${ic('chevR', 'i xs l2-dt-chev')}</button>`;
+      if (next) {
+        // Plano B: as opções do mesmo horário ("Praia ou Museu em 1h")
+        const opts = next.opt && next.opt.of > 1 ? live.filter((o) => o.opt?.g === next.opt.g && o.start > now) : [next];
+        main = go(next.key, opts.map((o) => o.title).join(' ou '), inText(next.start, now), 'l2-soon');
+      } else if (cur) {
+        const left = leftText(cur.end, now);
+        main = go(cur.key, cur.title, left === 'termina já' ? left : `termina ${left.replace('faltam', 'em')}`, 'l2-now');
+      } else {
+        main = html`<span class="l2-dt-txt"><span class="l2-dt-day">Hoje ·&nbsp;</span>nada mais na agenda</span>`;
+      }
+    } else {
+      const diff = dayDiff(today, ds);
+      const active = occs.filter((o) => o.status !== 'missed');
+      const wd = diff === 1 ? 'Amanhã' : diff === -1 ? 'Ontem' : WD_CAP[new Date(ds).getDay()];
+      const dist = Math.abs(diff) === 1 ? '' : diff > 0 ? `em ${diff} dias` : `há ${-diff} dias`;
+      let count;
+      if (!active.length) count = 'livre';
+      else if (diff < 0) {
+        const n = occs.filter((o) => o.status === 'done').length;
+        count = n ? `${n} ${n === 1 ? 'feito' : 'feitos'}` : 'nada feito';
+      } else count = `${active.length} ${active.length === 1 ? 'item' : 'itens'}`;
+      main = html`<span class="l2-dt-txt">${[wd, dist, count].filter(Boolean).join(' · ')}</span>`;
+    }
+    const warns = html`${conflicts ? html`<button type="button" class="l2-warn-b" data-act="l2-warn" data-warn="conflict" aria-label="${conflicts} horários sobrepostos: ir ao primeiro">${ic('alert', 'i xxs')}<span class="l2-num">${conflicts}</span></button>` : ''}${toChoose ? html`<button type="button" class="l2-warn-b" data-act="l2-warn" data-warn="choose" aria-label="Plano B esperando escolha: ir à opção">${ic('split', 'i xxs l2-wi')}<span class="l2-wl">escolha</span>${toChoose > 1 ? html`<span class="l2-num">&nbsp;${toChoose}</span>` : ''}</button>` : ''}`;
+    setHTML(els.daytitle, html`${main}${warns}`);
+    fitDayTitle();
+  }
+
+  /**
+   * Layout 2: a linha do título cabe sem cortar os avisos nem o "em 40 min" (sem linha nova). Se faltar lugar,
+   * some o "Hoje ·", depois a setinha, depois o "escolha" vira só o ícone e, por último, o nome do item.
+   */
+  function fitDayTitle() {
+    const el = els.daytitle;
+    const LEVELS = ['l2-fit1', 'l2-fit2', 'l2-fit3', 'l2-fit4'];
+    el.classList.remove(...LEVELS);
+    if (!el.clientWidth) return; // escondido (Afazeres ou outra aba): ajusta quando aparecer
+    const go = el.querySelector('.l2-dt-go');
+    const name = el.querySelector('.l2-dt-t');
+    const right = () => el.getBoundingClientRect().right;
+    // (pela borda do último botão: a área de toque maior dos avisos não conta como falta de lugar)
+    const tight = () => el.lastElementChild.getBoundingClientRect().right > right() + 0.5
+      || (go && go.scrollWidth > go.clientWidth + 1)
+      || (!!name && name.getClientRects().length > 0 && name.clientWidth < Math.min(name.scrollWidth, 44)); // o nome cabe ao menos em parte ("Trab…")
+    for (const c of LEVELS) {
+      if (!tight()) return;
+      el.classList.add(c);
+    }
   }
 
   /** a linha do tempo da janela de dias (contínua: um dia emenda no outro) */
@@ -521,7 +698,9 @@ export function createAgendaView() {
     }
 
     const placeById = new Map(state.places.map((p) => [p.id, p]));
+    const l2 = isL2();
     const blocks = items.map((it) => {
+      if (l2) return blockL2(it, { y, vs, ve, now, placeById });
       const o = it.o;
       const top = y(it.s);
       const h = Math.max(24, y(it.e) - top - 2);
@@ -556,7 +735,7 @@ export function createAgendaView() {
         const prevBottom = prev ? y(Math.max(prev.start, vs)) + Math.max(24, y(prev.end) - y(Math.max(prev.start, vs)) - 2) : y(g.from);
         const room = y(g.next.start) - prevBottom;
         const top = prevBottom + Math.max(3, (room - 32) / 2);
-        gapBtn = html`<div class="tl-gap" style="top:${top}px"><button type="button" class="tl-gap-go" data-act="gap">${ic('arrowUp', 'i xs')} Adiantar <small>· ${fmtDur(g.gap / MIN)} livres</small></button><button type="button" class="tl-gap-x" data-act="gap-close" aria-label="Deixar o espaço">${ic('x', 'i xs')}</button></div>`;
+        gapBtn = l2 ? gapPillL2(g, top) : html`<div class="tl-gap" style="top:${top}px"><button type="button" class="tl-gap-go" data-act="gap">${ic('arrowUp', 'i xs')} Adiantar <small>· ${fmtDur(g.gap / MIN)} livres</small></button><button type="button" class="tl-gap-x" data-act="gap-close" aria-label="Deixar o espaço">${ic('x', 'i xs')}</button></div>`;
       }
     }
 
@@ -566,6 +745,54 @@ export function createAgendaView() {
       <div class="tl" data-origin="${vs}" style="height:${total + 10}px">${hours}${marks}${blocks}${nowLine}${gapBtn}</div>
       <button type="button" class="tl-more down" data-act="more-after">${ic('arrowUp', 'i xs')} Dias depois de ${fmtShort(addDays(ve, -1))}</button>`);
     syncSelection();
+  }
+
+  /**
+   * Layout 2: o bloco de sempre, com "faltam 40 min" no que está acontecendo e, por cima dele (fora do bloco,
+   * para não virar toque no bloco nem arraste), o botão do momento: "■ Terminei" no que está acontecendo,
+   * "✓ Fiz esta" na opção de Plano B que já passou e espera escolha. O botão some ao arrastar, redimensionar,
+   * deslizar ou selecionar o bloco (CSS: .drag-mode / .sel). Redesenhado junto com a linha do tempo (a cada minuto).
+   */
+  function blockL2(it, { y, vs, ve, now, placeById }) {
+    const o = it.o;
+    const top = y(it.s);
+    const h = Math.max(24, y(it.e) - top - 2);
+    const compact = h < 44;
+    const left = `calc(var(--tl-l) + (100% - var(--tl-l) - 8px) * ${it.col / it.cols})`;
+    const width = `calc((100% - var(--tl-l) - 8px) / ${it.cols} - 3px)`;
+    const sub = o.status === 'choose' ? 'Qual você fez? Deslize ← a que não fez'
+      : o.kind === 'event' ? o.subtitle : o.kind === 'visit' ? 'Visita' : o.kind === 'item' ? o.subtitle : o.recurring ? (FREQ_LABEL[o.freq] || '') : '';
+    const isOpt = o.opt && o.opt.of > 1;
+    const ongoing = o.status === 'ongoing';
+    const act = ongoing ? 'finish' : o.status === 'choose' && isOpt ? 'keep' : null;
+    // o botão fica embaixo à direita; em bloco baixo ele empurra o texto (e a foto sai, para nada ficar por cima)
+    const actC = !!act && (compact || it.cols >= 3 || (it.cols >= 2 && h < 72)); // só o ■ / ✓ (32×28): bloco baixo ou estreito
+    const padT = !!act && !compact && h < 56;
+    const padS = !!act && !compact && h < 72;
+    const ph = (o.kind === 'visit' || o.kind === 'event') && o.placeId ? placeById.get(o.placeId)?.thumb : null;
+    const showPh = !!ph && it.cols <= 2 && !(act && h < 72);
+    const leftTxt = ongoing ? leftText(o.end, now) : '';
+    const cls = [
+      `tl-b c-${colorOf(o)} k-${o.kind} st-${o.status}`, it.conflict ? 'conflict' : '', compact ? 'compact' : '', isOpt ? 'is-opt' : '',
+      showPh ? 'has-ph' : '', act ? 'l2-act' : '', actC ? 'l2-act-c' : '', padT ? 'l2-pad-t' : '', padS ? 'l2-pad-s' : '',
+    ].filter(Boolean).join(' ');
+    const block = html`<div class="${cls}" data-key="${o.key}" data-start="${o.start}" data-end="${o.end}" data-d0="${startOfDay(o.start)}" data-cs="${o.start < vs ? 1 : 0}" data-ce="${o.end > ve ? 1 : 0}" style="top:${top}px;height:${h}px;left:${left};width:${width}">
+        <div class="tl-b-t">${isOpt ? html`<span class="opt-tag">${o.opt.letter}</span>` : ''}${it.conflict ? ic('alert', 'i xxs warn-ic') : ''}${o.status === 'done' ? ic('check', 'i xxs') : ''}${o.remind != null && (o.status === 'planned' || ongoing) ? ic('bell', 'i xxs bell-ic') : ''}${o.title}${compact ? html`<span class="tl-b-inline"> · ${ongoing ? html`<span class="l2-left l2-num">${leftTxt}</span>` : fmtHM(o.start)}</span>` : ''}</div>
+        ${compact ? '' : html`<div class="tl-b-s">${fmtRange(o.start, o.end)}${ongoing ? html` · <span class="l2-left l2-num">${leftTxt}</span>` : ''}${sub ? ` · ${sub}` : ''}</div>`}
+        ${o.recurring ? html`<span class="tl-b-rep">${ic('repeat', 'i xxs')}</span>` : ''}
+        ${showPh ? html`<img class="tl-ph" src="${ph}" alt="" loading="lazy" decoding="async">` : ''}
+        ${compact || o.end > ve ? '' : html`<span class="tl-grip"></span>`}
+      </div>`;
+    if (!act) return block;
+    const label = act === 'finish' ? 'Terminei' : 'Fiz esta';
+    const aria = act === 'finish' ? `Terminei agora: ${o.title}` : `Fiz esta opção: ${o.title}`;
+    return html`${block}<div class="l2-bact ${actC ? 'c' : ''} ${compact ? 'short' : ''}" style="top:${top}px;height:${h}px;left:${left};width:${width}"><button type="button" class="l2-bbtn" data-act="l2-${act}" data-l2-key="${o.key}" aria-label="${aria}">${act === 'finish' ? ic('stop', 'i xxs', true) : ic('check', 'i xxs')}<span>${label}</span></button></div>`;
+  }
+
+  /** Layout 2: o "Adiantar" já com as escolhas, na mesma pílula: [↑ Adiantar “Trabalho”] [Tudo] [✕] */
+  function gapPillL2(g, top) {
+    const all = pullActions(g).some((a) => a.value === 'pull-all'); // mais de um item depois
+    return html`<div class="tl-gap l2-gap" style="top:${top}px"><button type="button" class="tl-gap-go" data-act="l2-pull" data-all="0" aria-label="Adiantar “${g.next.title}” ${fmtDur(g.gap / MIN)}">${ic('arrowUp', 'i xs')}<span class="l2-gap-l">Adiantar “<span class="l2-gap-t">${g.next.title}</span>”</span></button>${all ? html`<button type="button" class="tl-gap-go l2-gap-all" data-act="l2-pull" data-all="1" aria-label="Adiantar tudo o que vem depois">Tudo</button>` : ''}<button type="button" class="tl-gap-x" data-act="gap-close" aria-label="Deixar o espaço">${ic('x', 'i xs')}</button></div>`;
   }
 
   /** ao escolher um dia: mostra a partir de agora (hoje) ou do primeiro item (outros dias) */
@@ -676,6 +903,7 @@ export function createAgendaView() {
       }
       const sub = p.el.querySelector('.tl-b-s');
       if (sub) { // a linha do horário dentro do bloco acompanha ao vivo
+        if (isL2() && p.subHtml0 == null) p.subHtml0 = sub.innerHTML; // (Layout 2: o "faltam" em vermelho volta igual)
         if (p.sub0 == null) p.sub0 = sub.textContent;
         sub.textContent = p.sub0.replace(/^\d\d:\d\d–\d\d:\d\d(?: \(\+\d+\))?/, fmtRange(ns, ne));
       }
@@ -766,6 +994,7 @@ export function createAgendaView() {
       p.el.style.height = p.h0;
       p.el.querySelector('.drag-time')?.remove();
       if (p.sub0 != null) { const sub = p.el.querySelector('.tl-b-s'); if (sub) sub.textContent = p.sub0; }
+      if (p.subHtml0 != null) { const sub = p.el.querySelector('.tl-b-s'); if (sub) sub.innerHTML = p.subHtml0; }
       container.classList.remove('drag-mode');
       if (renderDeferred) { renderDeferred = false; update(); }
     };
