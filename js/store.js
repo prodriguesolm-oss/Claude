@@ -105,6 +105,8 @@ const undoListeners = new Set();
 export function onUndoChange(fn) { undoListeners.add(fn); return () => undoListeners.delete(fn); }
 export const canUndo = () => undoStack.length > 0;
 export const canRedo = () => redoStack.length > 0;
+/** o passo que está no topo do ↶ (só leitura: o ✓ de Afazeres do Layout 2 confere se o passo dele ainda é o último) */
+export const undoTop = () => undoStack[undoStack.length - 1] || null;
 function notifyUndo() { for (const fn of [...undoListeners]) { try { fn(); } catch (e) { console.error(e); } } }
 /** o próximo registro começa um passo novo de desfazer (chamado no início de cada gesto) */
 export function newUndoStep() { openGroup = null; }

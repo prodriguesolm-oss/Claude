@@ -24,6 +24,8 @@ import { isL2 } from '../layout.js';
  *   No Layout 2 o titleRow recebe sortBtn vazio: a ordenação fica no começo da linha dos filtros.
  * O objeto devolvido tem openSearch(): no Layout 2, troca o título pelo campo de busca e abre o teclado (chame
  *   dentro do próprio toque, como a 🔍 da Agenda que abre os Afazeres já buscando).
+ * Só no Layout 2 (opcional): l2Reveal(root, ctx) — onde a lista para depois de buscar, filtrar ou limpar (sem ele,
+ *   o começo da lista fica logo abaixo do cabeçalho, se tinha subido além dele).
  */
 export function createListView(cfg) {
   let root;
@@ -55,6 +57,7 @@ export function createListView(cfg) {
       q = input.value;
       input.closest('.search').classList.toggle('has', !!q);
       renderList();
+      if (l2) revealL2();
     });
     root.addEventListener('click', async (e) => {
       if (l2 && clickL2(e)) return;
@@ -65,7 +68,7 @@ export function createListView(cfg) {
           fopen = r.open;
           if (l2 && r.changed) rememberFacets(memKey, sel, cfg.facets);
           renderChips();
-          if (r.changed) renderList();
+          if (r.changed) { renderList(); if (l2) revealL2(); }
           return;
         }
       }
@@ -165,7 +168,7 @@ export function createListView(cfg) {
         fopen = null;
         if (back) sel = back;
         renderChips();
-        if (back) renderList();
+        if (back) { renderList(); revealL2(); }
         return true;
       }
       default: return false;
@@ -178,6 +181,20 @@ export function createListView(cfg) {
     q = '';
     input.closest('.search').classList.remove('has');
     renderList();
+    revealL2();
+  }
+
+  /**
+   * Depois de buscar, filtrar ou limpar (Cancelar, ✕, Limpar): o resultado aparece logo abaixo do cabeçalho. A lista
+   * podia ter ficado rolada lá embaixo, onde não sobrou nada, e a tela parecia vazia. A tela pode fazer do jeito
+   * dela com cfg.l2Reveal(root, ctx) (Afazeres: perto de agora).
+   */
+  function revealL2() {
+    if (!l2 || !root) return;
+    if (cfg.l2Reveal) { cfg.l2Reveal(root, ctx()); return; }
+    const scroller = root.closest('.view') || root;
+    const d = els.list.getBoundingClientRect().top - head.getBoundingClientRect().bottom;
+    if (d < 0) scroller.scrollTop = Math.max(0, scroller.scrollTop + d);
   }
 
   /** 🔍: o campo de busca toma o lugar do título e o teclado abre no mesmo toque */

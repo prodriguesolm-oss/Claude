@@ -72,9 +72,18 @@ html[data-layout="2"] .l2-row2.has-sort .fdrops {
 /* o menu de um filtro abre logo abaixo do cabeçalho, com a largura toda */
 html[data-layout="2"] .l2-row2 .fmenu { top: calc(100% + 8px); }
 
-/* o "filtro de antes": mesmo tamanho dos outros botões da linha (32px), nome longo cortado com … */
-html[data-layout="2"] .l2-recall { max-width: 236px; }
+/* o "filtro de antes": mesmo tamanho dos outros botões da linha (32px), nome longo cortado com … — no máximo o que se
+   vê da linha ao lado da ordenação (em 320 pt, o nome terminava cortado pela beira da tela, sem o …) */
+html[data-layout="2"] .l2-recall { max-width: 236px; max-width: min(236px, 100%); }
 html[data-layout="2"] .l2-recall span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Afazeres buscando ou filtrado: a lista para perto de agora (hoje, longe do começo), então a contagem ("5 itens")
+   fica presa logo abaixo do cabeçalho, com o mesmo vidro dele — a altura é a do cabeçalho de 2 linhas acima */
+html[data-layout="2"] .ag-todos .list > .list-meta {
+  position: sticky; top: calc(var(--safe-t) + 94.5px); z-index: 4;
+  margin: 0 -16px; padding: 6px 36px;
+  background: rgba(0, 0, 0, .78); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+}
 
 /* ---------- linhas ---------- */
 /* Explorar e Histórico: a categoria vira bolinha colorida + nome, no lugar da etiqueta cheia */

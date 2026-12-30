@@ -12,7 +12,7 @@ import { matchScore } from '../util.js';
 import { DAY, startOfDay, dayLabel, fmtDateShort } from '../time.js';
 // Layout 2 — Prático (só roda com isL2()): ✓ de um toque, "Agora · faltam 40 min" e "em 40 min"
 import { isL2 } from '../layout.js';
-import { newUndoStep, setOccStatus } from '../store.js';
+import { newUndoStep, setOccStatus, undo, undoTop } from '../store.js';
 import { occByKey, colorOf, FREQ_LABEL } from '../schedule.js';
 import { markDone } from '../reorg.js';
 import { KIND_ICON } from '../icons.js';
@@ -118,20 +118,43 @@ function occRowL2(o, now, soon) {
   </div>`;
 }
 
-let lastCk = { key: null, t: 0 }; // dois toques rápidos no mesmo círculo valem um (não marca e desmarca sem querer)
+// Dois toques rápidos valem um: depois de um toque num círculo (e enquanto ele grava), por 600 ms nenhum outro toque
+// em círculo ou linha vale — a linha tocada pode sumir (filtro "Pendentes") ou a outra opção do Plano B sair, e o
+// 2º toque cairia na linha que subiu para o lugar dela (marcaria outra coisa ou abriria a ficha dela).
+const CK_QUIET = 600;
+let ckUntil = 0; // até quando (performance.now()) os toques não valem
+const ckSteps = new Map(); // ocorrência -> o passo do ↶ que o ○ dela criou (tocar de novo no ✓ desfaz esse passo)
 
 /** ✓ do Layout 2: marca como feito (numa opção de Plano B, "Fiz esta opção"); de novo, desfaz (se ainda não passou) */
 async function toggleDoneL2(key) {
+  if (performance.now() < ckUntil) return;
   const occ = occByKey(state, key);
   if (!occ) return;
-  const t = performance.now();
-  if (lastCk.key === key && t - lastCk.t < 600) return;
-  lastCk = { key, t };
-  newUndoStep(); // cada toque é um passo próprio no ↶
-  haptic();
-  if (occ.status === 'done') { if (occ.end > Date.now()) await setOccStatus(occ, 'planned'); return; }
-  if (occ.status === 'missed') return;
-  await markDone(occ);
+  ckUntil = Infinity; // enquanto grava, outro toque não vale
+  try {
+    newUndoStep(); // cada toque é um passo próprio no ↶
+    haptic();
+    if (occ.status === 'done') {
+      if (occ.end <= Date.now()) return;
+      // o passo do ○ ainda é o último do ↶: desfaz ele inteiro, como o ↶ (o local volta a "não visitado", a outra
+      // opção do Plano B volta); senão, só volta a "planejado", como antes
+      const step = ckSteps.get(key);
+      ckSteps.delete(key);
+      if (step && undoTop() === step) await undo();
+      else await setOccStatus(occ, 'planned');
+      return;
+    }
+    if (occ.status === 'missed') return;
+    const before = undoTop();
+    await markDone(occ);
+    const step = undoTop();
+    if (step && step !== before) {
+      ckSteps.set(key, step);
+      if (ckSteps.size > 40) ckSteps.delete(ckSteps.keys().next().value); // (o ↶ guarda 40 passos)
+    }
+  } finally {
+    ckUntil = performance.now() + CK_QUIET;
+  }
 }
 
 /**
@@ -140,7 +163,8 @@ async function toggleDoneL2(key) {
  */
 export function todosTick(root, now = Date.now()) {
   if (!root || root.hidden) return false;
-  if (shownDay != null && startOfDay(now) !== shownDay) return true;
+  // o redesenho tem de recalcular: o cálculo guardado (até 30 s) ainda teria o que começou como "planejado"
+  if (shownDay != null && startOfDay(now) !== shownDay) { memo = null; return true; }
   let stale = false;
   root.querySelectorAll('[data-l2-left]').forEach((el) => {
     const end = Number(el.dataset.l2Left);
@@ -150,7 +174,52 @@ export function todosTick(root, now = Date.now()) {
     const start = Number(el.dataset.l2Soon);
     if (start <= now) stale = true; else el.textContent = inText(start, now);
   });
+  if (stale) memo = null;
   return stale;
+}
+
+/** Layout 2: a contagem ("5 itens") fica presa logo abaixo do cabeçalho enquanto a lista está filtrada -> a altura dela */
+function pinnedMeta(root) {
+  const m = root.querySelector('.list > .list-meta');
+  return m && getComputedStyle(m).position === 'sticky' ? m.getBoundingClientRect().height : 0;
+}
+
+/**
+ * Layout 2: depois de buscar, filtrar ou limpar, a lista fica perto de agora (como ao abrir): o dia de hoje no topo;
+ * se hoje não tem resultado, o próximo dia que tem; sem nada à frente, o mais recente que passou (nas duas ordens).
+ * Se depois desse dia não houver mais nada, o fim do resultado fica no pé da tela (o dia continua inteiro à vista e o
+ * resto aparece acima dele, em vez de uma tela vazia). Sem resultado, o começo da lista. (Antes a lista ficava rolada
+ * lá embaixo, onde não sobrou nada, e a tela parecia vazia.)
+ */
+function revealNow(root) {
+  const scroller = root.closest('.view') || root;
+  const head = root.querySelector('.vh');
+  const list = root.querySelector('.list');
+  if (!list) return;
+  const today = startOfDay(Date.now());
+  let best = null;
+  let rank = Infinity;
+  for (const el of list.querySelectorAll('.sec-h[data-l2-day]')) {
+    const d = Number(el.dataset.l2Day);
+    const r = d === today ? 0 : d > today ? d - today : 1e15 + (today - d); // hoje, o mais perto à frente, o mais recente
+    if (r < rank) { rank = r; best = el; }
+  }
+  const under = scroller.getBoundingClientRect().top + (head ? head.offsetHeight : 0);
+  if (!best) { // nada encontrado: o começo da lista (com o "Nada encontrado") logo abaixo do cabeçalho
+    const d = list.getBoundingClientRect().top - under;
+    if (d < 0) scroller.scrollTop = Math.max(0, scroller.scrollTop + d);
+    return;
+  }
+  const toTop = best.getBoundingClientRect().top - under - pinnedMeta(root) - 4;
+  // o pé da tela: a barra de abas (ou o teclado aberto)
+  const tail = list.querySelector('.todo-tail');
+  const last = (tail ? tail.previousElementSibling : list.lastElementChild) || best;
+  const tabbar = document.querySelector('.tabbar');
+  const vv = window.visualViewport;
+  const foot = Math.min(scroller.getBoundingClientRect().bottom, tabbar ? tabbar.getBoundingClientRect().top : Infinity,
+    vv ? vv.offsetTop + vv.height : Infinity) - 8;
+  const toEnd = last.getBoundingClientRect().bottom - foot;
+  scroller.scrollTop = Math.max(0, scroller.scrollTop + Math.min(toTop, toEnd));
 }
 
 /** opts.titleRow: a linha de cima (na Agenda, com o alternador Dia | Afazeres) */
@@ -194,12 +263,16 @@ export const createTodosView = (opts = {}) => createListView(Object.assign({
       const isToday = k === today;
       const title = isToday ? 'Hoje' : rel;
       const pend = isToday ? todayPending(now) : 0;
-      return html`<div class="sec-h ${k < today ? 'past' : ''} ${isToday ? 'today' : ''}" ${isToday ? html`data-today="1"` : ''}><span>${title}</span><small>${fmtDateShort(k, now)}${k < today ? ' · passado' : ''}${isToday ? ` · ${pend ? `${pend} para hoje` : 'nada pendente'}` : ''}</small></div>
+      return html`<div class="sec-h ${k < today ? 'past' : ''} ${isToday ? 'today' : ''}" ${isToday ? html`data-today="1"` : ''}${l2 ? html` data-l2-day="${k}"` : ''}><span>${title}</span><small>${fmtDateShort(k, now)}${k < today ? ' · passado' : ''}${isToday ? ` · ${pend ? `${pend} para hoje` : 'nada pendente'}` : ''}</small></div>
         <div class="group">${os.length ? os.map((o) => (l2 ? occRowL2(o, now, soon) : occRow(o))) : html`<div class="note todo-empty">Nada marcado para hoje.</div>`}</div>`;
     })}<div class="todo-tail" aria-hidden="true"></div>`; // espaço no fim: "Hoje" sempre consegue ficar no topo
   },
   onClick: (t) => {
-    if (isL2()) { const ck = t.closest?.('[data-l2-ck]'); if (ck) { toggleDoneL2(ck.dataset.l2Ck); return true; } }
+    if (isL2()) {
+      const ck = t.closest?.('[data-l2-ck]');
+      if (ck) { toggleDoneL2(ck.dataset.l2Ck); return true; }
+      if (performance.now() < ckUntil && t.closest?.('[data-key]')) return true; // logo depois de um ○: não abre a ficha
+    }
     const row = t.closest?.('[data-key]');
     if (!row) return false;
     openOccurrenceSheet(row.dataset.key);
@@ -212,9 +285,12 @@ export const createTodosView = (opts = {}) => createListView(Object.assign({
       const h = root.querySelector('[data-today]');
       const head = root.querySelector('.vh');
       if (!h) return;
-      const delta = h.getBoundingClientRect().top - scroller.getBoundingClientRect().top - (head ? head.offsetHeight : 0) - 4;
+      const pin = isL2() ? pinnedMeta(root) : 0; // Layout 2: "Hoje" fica embaixo da contagem presa (lista filtrada)
+      const delta = h.getBoundingClientRect().top - scroller.getBoundingClientRect().top - (head ? head.offsetHeight : 0) - pin - 4;
       scroller.scrollTop = Math.max(0, scroller.scrollTop + delta);
     };
     if (firstShow) { firstShow = false; requestAnimationFrame(go); } else go();
   },
+  // Layout 2: depois de buscar, filtrar ou limpar, a lista volta para perto de agora
+  l2Reveal: (root) => revealNow(root),
 }, opts));
