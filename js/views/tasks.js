@@ -30,7 +30,7 @@ const FACETS = [
 // "Para já": um botão na fileira de filtros (antes de Status) com as atrasadas + as que vencem hoje, contando o
 // prazo das etapas. Vermelho se há atrasada, laranja se só vencem hoje; some quando não há nada (a não ser ligado).
 const isNow = (t) => !!urgencyOf(t, subtasksOf(state, t.id));
-const NOW_FACET = { id: 'now', label: 'Para já', mode: 'all', options: [['now', 'Para já', isNow]] };
+const NOW_FACET = { id: 'now', label: 'Para já', mode: 'all', recall: false, options: [['now', 'Para já', isNow]] }; // já é um toque: não vira "filtro de antes"
 const pendingTop = (catId = null) => state.tasks.filter((t) => isTopTask(t) && !t.done && (catId == null || t.catId === catId));
 
 /** Categorias (ordem, nomes): no Layout 2 com o ícone de etiqueta (o de "controles" é dos Ajustes ⚙) */

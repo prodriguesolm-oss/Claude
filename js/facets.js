@@ -178,9 +178,11 @@ const readLast = () => {
   try { const v = JSON.parse(localStorage.getItem(LAST_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
 };
 
-/** guarda o conjunto de filtros ligados de uma lista (só quando há algum ligado: "Limpar" não apaga a lembrança) */
-export function rememberFacets(key, sel) {
-  const clean = Object.fromEntries(Object.entries(sel || {}).filter(([, v]) => Array.isArray(v) && v.length).map(([k, v]) => [k, v.map(String)]));
+/** guarda o conjunto de filtros ligados de uma lista (só quando há algum ligado: "Limpar" não apaga a lembrança).
+ *  Seções com recall: false (ex.: "Para já", que já é um botão de um toque) não entram na lembrança. */
+export function rememberFacets(key, sel, sections = null) {
+  const skip = new Set((sections || []).filter((s) => s.recall === false).map((s) => s.id));
+  const clean = Object.fromEntries(Object.entries(sel || {}).filter(([k, v]) => !skip.has(k) && Array.isArray(v) && v.length).map(([k, v]) => [k, v.map(String)]));
   if (!Object.keys(clean).length) return;
   try {
     const all = readLast();
@@ -195,6 +197,7 @@ export function lastFacets(key, sections) {
   if (!saved || typeof saved !== 'object') return null;
   const out = {};
   for (const s of sections) {
+    if (s.recall === false) continue;
     const vals = Array.isArray(saved[s.id]) ? saved[s.id].filter((v) => s.options.some((o) => o[0] === v)) : [];
     if (vals.length) out[s.id] = vals;
   }

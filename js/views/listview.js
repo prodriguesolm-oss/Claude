@@ -63,7 +63,7 @@ export function createListView(cfg) {
         if (r.handled) {
           sel = r.sel;
           fopen = r.open;
-          if (l2 && r.changed) rememberFacets(memKey, sel);
+          if (l2 && r.changed) rememberFacets(memKey, sel, cfg.facets);
           renderChips();
           if (r.changed) renderList();
           return;

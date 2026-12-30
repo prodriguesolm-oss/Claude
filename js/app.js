@@ -162,7 +162,8 @@ function setupUpdates() {
     if (!wasControlled || reloading) return; // 1ª instalação: nada a recarregar
     reloading = true;
     const tryReload = () => {
-      if (overlayCount()) { setTimeout(tryReload, 1500); return; }
+      // (Layout 2: a barra de nova tarefa do To do não é janela, mas tem texto sendo digitado — espera também)
+      if (overlayCount() || document.documentElement.classList.contains('l2-tb-on')) { setTimeout(tryReload, 1500); return; }
       location.reload();
     };
     tryReload();
