@@ -1,5 +1,5 @@
 // Lógica pura do To do e das Notas: categorias (ordem escolhida pelo usuário), prazos e ordenação.
-import { parseDateKey, startOfDay, MONTHS_SHORT } from './time.js';
+import { parseDateKey, startOfDay, addDays, dateKey, MONTHS_SHORT, WD_CAP } from './time.js';
 import { collator } from './util.js';
 
 /** categorias de um escopo ('task' = To do, 'note' = Notas), na ordem escolhida */
@@ -93,6 +93,66 @@ export function blockerOf(parent, subs, id) {
 export function effectiveDue(t, subs = []) {
   if (t.due) return t.due;
   return subs.filter((s) => !s.done && s.due).map((s) => s.due).sort()[0] || null;
+}
+
+// ---------- Layout 2 (Prático): prazos num olhar e prazos rápidos ----------
+
+/**
+ * "Para já": 'late' (atrasada) ou 'today' (vence hoje), pelo prazo que vale para a tarefa — o dela, ou o da
+ * etapa/subtarefa pendente mais próxima (o mesmo que a linha mostra). null = nada urgente (ou feita).
+ */
+export function urgencyOf(t, subs = [], now = Date.now()) {
+  if (!t || t.done) return null;
+  const due = effectiveDue(t, subs);
+  if (!due) return null;
+  const n = daysToDue({ due }, now);
+  return n < 0 ? 'late' : n === 0 ? 'today' : null;
+}
+
+/** contagem do que é "para já" numa lista de tarefas → { late, today } */
+export function urgencyCounts(state, list, now = Date.now()) {
+  const out = { late: 0, today: 0 };
+  for (const t of list) {
+    const u = urgencyOf(t, subtasksOf(state, t.id), now);
+    if (u) out[u]++;
+  }
+  return out;
+}
+
+/**
+ * Como dueInfo, mas os prazos a mais de 3 dias mostram a distância: "em 5 dias · 3 jan" (no lugar de
+ * "até 3 jan 2027"). O ano só aparece a um ano ou mais de distância (antes disso a data não tem como confundir).
+ */
+export function dueInfoNear(t, now = Date.now()) {
+  const di = dueInfo(t, now);
+  if (!di || t.done || di.tone !== 'later') return di;
+  const d = parseDateKey(t.due);
+  return { ...di, label: `em ${di.n} dias · ${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}${di.n >= 365 ? ` ${d.getFullYear()}` : ''}` };
+}
+
+/**
+ * Datas dos prazos rápidos ('AAAA-MM-DD'): hoje, amanhã, sábado (o próximo; null se for hoje ou amanhã — já
+ * têm botão) e a próxima segunda-feira depois de hoje (`monday`; `mon` = null se for amanhã, pelo mesmo motivo).
+ */
+export function quickDueDates(now = Date.now()) {
+  const t0 = startOfDay(now);
+  const wd = new Date(t0).getDay(); // 0 = domingo … 6 = sábado
+  const today = dateKey(t0);
+  const tomorrow = dateKey(addDays(t0, 1));
+  const sat = dateKey(addDays(t0, (6 - wd + 7) % 7));
+  const monday = dateKey(addDays(t0, ((1 - wd + 7) % 7) || 7));
+  return { today, tomorrow, sat: sat !== today && sat !== tomorrow ? sat : null, monday, mon: monday !== tomorrow ? monday : null };
+}
+
+/** "Hoje", "Amanhã", "Sáb, 2 jan" — rótulo curto de um prazo escolhido */
+export function dueShort(due, now = Date.now()) {
+  if (!due) return 'Sem prazo';
+  const n = daysToDue({ due }, now);
+  if (n === 0) return 'Hoje';
+  if (n === 1) return 'Amanhã';
+  const d = parseDateKey(due);
+  const y = d.getFullYear() !== new Date(now).getFullYear() && n >= 365 ? ` ${d.getFullYear()}` : '';
+  return `${WD_CAP[d.getDay()]}, ${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}${y}`;
 }
 
 /**

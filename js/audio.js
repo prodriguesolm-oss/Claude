@@ -91,9 +91,11 @@ export const audioHTML = (id, dur, { removable = false } = {}) => html`<div clas
 
 /**
  * Folha de gravação: toque para gravar, toque para parar, ouça e "Usar".
+ * Layout 2: autoStart = já abre gravando (chame dentro do próprio toque: o microfone é pedido ali; se não der, fica
+ * no "Toque para gravar" de sempre); right = rótulo do botão que para e entrega ("Salvar"); recHint = texto enquanto grava.
  * -> Promise<{ data (data URL), mime, dur (ms) } | undefined>
  */
-export function recordAudio({ title = 'Gravar áudio' } = {}) {
+export function recordAudio({ title = 'Gravar áudio', right = 'Usar', autoStart = false, recHint = '' } = {}) {
   if (!canRecord()) {
     alertDialog({ title: 'Gravação não disponível', message: 'Este aparelho não deixa o app gravar áudio. Atualize o iOS para uma versão mais nova e tente de novo.' });
     return Promise.resolve(undefined);
@@ -108,7 +110,7 @@ export function recordAudio({ title = 'Gravar áudio' } = {}) {
   const tmpId = `tmp-${Date.now()}`;
   const ctl = openSheet({
     title,
-    right: 'Usar',
+    right,
     className: 'rec-sheet',
     body: html`<div class="rec">
       <div class="rec-time" data-ref="time">0:00</div>
@@ -134,18 +136,23 @@ export function recordAudio({ title = 'Gravar áudio' } = {}) {
   async function start() {
     result = null;
     setHTML(el('prev'), '');
+    if (autoStart) el('hint').textContent = 'Abrindo o microfone…';
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
       const denied = err?.name === 'NotAllowedError' || err?.name === 'SecurityError';
+      if (autoStart) el('hint').textContent = 'Toque para gravar'; // não começou sozinha: fica como sempre
       alertDialog({ title: denied ? 'Sem acesso ao microfone' : 'Não foi possível gravar', message: denied ? 'Permita o microfone para o Agentonator (o iPhone pergunta na primeira vez; se negou, libere em Ajustes do iPhone → Safari → Microfone, ou nos ajustes do app).' : (err?.message || String(err)) });
       return;
     }
+    // (Layout 2) a folha foi fechada enquanto o iPhone ainda abria o microfone: solta o microfone e não grava
+    if (autoStart && ctl.closed) { stream.getTracks().forEach((t) => t.stop()); stream = null; return; }
     const mime = pickMime();
     chunks = [];
     rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 64000 });
     rec.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
     rec.onstop = async () => {
+      if (autoStart && ctl.closed && !waiter) return; // (Layout 2) "Cancelar" no meio da gravação: descarta, nada fica guardado
       const dur = Date.now() - t0;
       const blob = new Blob(chunks, { type: rec.mimeType || mime || 'audio/mp4' });
       stream?.getTracks().forEach((t) => t.stop());
@@ -157,7 +164,7 @@ export function recordAudio({ title = 'Gravar áudio' } = {}) {
       urls.delete(tmpId);
       setHTML(el('prev'), audioHTML(tmpId, dur));
       prepareAudios(el('prev'));
-      el('hint').textContent = 'Toque em “Usar” — ou no botão para gravar de novo';
+      el('hint').textContent = `Toque em “${right}” — ou no botão para gravar de novo`;
       btn.classList.remove('on');
       waiter?.();
       waiter = null;
@@ -165,7 +172,7 @@ export function recordAudio({ title = 'Gravar áudio' } = {}) {
     rec.start(1000);
     t0 = Date.now();
     btn.classList.add('on');
-    el('hint').textContent = 'Gravando… toque para parar';
+    el('hint').textContent = recHint || 'Gravando… toque para parar';
     timer = setInterval(() => {
       const ms = Date.now() - t0;
       el('time').textContent = fmtClip(ms);
@@ -177,5 +184,7 @@ export function recordAudio({ title = 'Gravar áudio' } = {}) {
     if (rec && rec.state !== 'inactive') rec.stop();
   }
   btn.addEventListener('click', () => { if (rec && rec.state === 'recording') stop(); else start(); });
+  // Layout 2: já começa gravando (ainda dentro do toque que abriu a folha: o iPhone pede o microfone ali)
+  if (autoStart) start();
   return ctl.result;
 }

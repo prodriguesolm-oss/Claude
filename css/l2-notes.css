@@ -1,1 +1,39 @@
-/* Layout 2 — Prático: notes (só vale com html[data-layout="2"]) */
+/* Layout 2 — Prático: Notas (só vale com html[data-layout="2"]).
+   - 🎙 redondo de 48px à esquerda do + (mesma altura, 22px dele): nota de voz em 2 toques;
+   - cartão com 🎙 e a duração do áudio;
+   - editor: 📷 e 🎙 (36×32) fixos no começo da fileira de categorias, logo abaixo do título, presos no topo ao rolar
+     (à vista com o teclado aberto). O leve destaque de 1 s (.l2-flash) vem de l2-tasks.css. */
+
+/* ---------- 🎙 ao lado do + ---------- */
+html[data-layout="2"] .l2-mic {
+  position: fixed; z-index: 30; right: calc(100px + var(--safe-r)); bottom: calc(var(--tab-h) + var(--tab-pb) + 22px);
+  width: 48px; height: 48px; border-radius: 24px; display: grid; place-items: center; color: var(--red);
+  background: var(--l2-glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  border: .5px solid var(--l2-glass-line); box-shadow: 0 8px 22px rgba(0, 0, 0, .5), 0 1px 4px rgba(0, 0, 0, .4);
+  transition: transform .15s, opacity .2s;
+}
+html[data-layout="2"] .l2-mic .i { width: 24px; height: 24px; stroke-width: 2.2; }
+html[data-layout="2"] .l2-mic:active { transform: scale(.9); }
+html[data-layout="2"] .l2-mic.l2-off { opacity: 0; transform: scale(.8); pointer-events: none; }
+@media (min-width: 700px) {
+  html[data-layout="2"] .l2-mic { right: calc(50% - 240px + 100px); }
+}
+
+/* ---------- cartão: 🎙 e a duração ---------- */
+html[data-layout="2"] .ncard-meta .l2-ndur { color: var(--text2); }
+
+/* ---------- editor: 📷 🎙 no começo da fileira de categorias ---------- */
+html[data-layout="2"] .note-sheet .l2-nrow {
+  position: sticky; top: -4px; z-index: 3; display: flex; align-items: center;
+  margin: 8px -16px 6px; padding: 4px 0 4px 16px; background: #18181b;
+}
+html[data-layout="2"] .l2-nrow .note-cats { flex: 1; min-width: 0; margin: 0; padding: 0 16px 0 8px; scroll-padding: 8px; }
+html[data-layout="2"] .l2-nmedia { flex: none; display: flex; align-items: center; gap: 6px; padding-right: 8px; border-right: .5px solid var(--sep); }
+html[data-layout="2"] .l2-nmb {
+  position: relative; flex: none; width: 36px; height: 32px; border-radius: 16px; display: grid; place-items: center;
+  background: rgba(142, 140, 255, .16); color: var(--accent); transition: transform .15s;
+}
+html[data-layout="2"] .l2-nmb::after { content: ""; position: absolute; inset: -6px -3px; } /* toque de 44px */
+html[data-layout="2"] .l2-nmb.mic { background: rgba(255, 69, 58, .14); color: #ff6961; }
+html[data-layout="2"] .l2-nmb:active { transform: scale(.9); }
+html[data-layout="2"] .note-sheet .note-photos:empty { margin-top: 0; }

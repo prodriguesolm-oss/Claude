@@ -2,16 +2,24 @@
 // pessoal…), com fotos. Cada nota guarda quando foi criada e quando foi editada pela última vez.
 // Ordem: por categoria (padrão), "Diário" (mês a mês, pela data em que foi criada), editadas
 // recentemente ou A–Z. Categorias: ⚙ (ordem, nomes, excluir).
-import { state, saveNote, deleteNote, setCatCollapsed, getPhoto, getPhotoThumb } from '../store.js';
+import { state, saveNote, deleteNote, setCatCollapsed, getPhoto, getPhotoThumb, newUndoStep } from '../store.js';
 import { html, ic, openSheet, setHTML, confirmDialog, alertDialog } from '../ui.js';
 import { createListView } from './listview.js';
 import { viewHeader } from '../widgets.js';
 import { catsOf, sortNotes, noteTitle, noteExcerpt } from '../tasks.js';
 import { openCatManager, createCat } from '../cats.js';
 import { processPhoto } from '../photo.js';
-import { recordAudio, audioHTML, prepareAudios, pending as pendingAudio } from '../audio.js';
+import { recordAudio, audioHTML, prepareAudios, pending as pendingAudio, fmtClip } from '../audio.js';
 import { matchScore, haptic } from '../util.js';
 import { MONTHS, dayLabel, fmtHM, fmtDayLong } from '../time.js';
+import { isL2 } from '../layout.js';
+import { flashRow } from '../l2-taskbar.js';
+
+// ---------- Layout 2 (Prático) ----------
+/** Categorias (ordem, nomes): no Layout 2 com o ícone de etiqueta (o de "controles" é dos Ajustes ⚙) */
+const catsBtnL2 = () => html`<button type="button" class="icon-btn l2-ic l2-cats" data-act="cats" aria-label="Categorias (ordem, nomes)">${ic('tag', 'i sm')}</button>`;
+/** duração total dos áudios de uma nota (ms) */
+const audioMs = (n) => (n.audioIds || []).reduce((s, id) => s + (Number(n.audioDurs?.[id]) || 0), 0);
 
 const SORTS = [
   ['cat', 'Por categoria (editadas recentemente primeiro)', 'Categorias'],
@@ -49,7 +57,7 @@ function noteCard(n, now, { showCat = false, by = 'edited' } = {}) {
     <div class="ncard-main">
       <div class="ncard-title">${noteTitle(n)}</div>
       ${ex ? html`<div class="ncard-ex">${ex}</div>` : ''}
-      <div class="ncard-meta">${cat ? html`<span class="badge info">${cat.name}</span>` : ''}<span>${stamp}</span>${nPh ? html`<span>${ic('image', 'i xxs')} ${nPh}</span>` : ''}${nAu ? html`<span>${ic('mic', 'i xxs')} ${nAu}</span>` : ''}</div>
+      <div class="ncard-meta">${cat ? html`<span class="badge info">${cat.name}</span>` : ''}<span>${stamp}</span>${nPh ? html`<span>${ic('image', 'i xxs')} ${nPh}</span>` : ''}${nAu ? (isL2() ? html`<span class="l2-ndur l2-num">${ic('mic', 'i xxs')} ${nAu > 1 ? `${nAu} · ` : ''}${fmtClip(audioMs(n))}</span>` : html`<span>${ic('mic', 'i xxs')} ${nAu}</span>`) : ''}</div>
     </div>
     ${n.thumb ? html`<img class="ncard-ph" src="${n.thumb}" alt="" loading="lazy" decoding="async">` : ''}
   </button>`;
@@ -57,6 +65,8 @@ function noteCard(n, now, { showCat = false, by = 'edited' } = {}) {
 
 export function createNotesView() {
   let view;
+  const l2 = isL2();
+  let lastSel = {}; // filtros ligados (para a nota de voz ir para a categoria filtrada)
   const emptyAll = () => html`<div class="empty">
       <div class="empty-ic">${ic('notebook', 'i xl')}</div>
       <div class="empty-title">Seu diário e suas notas</div>
@@ -75,8 +85,11 @@ export function createNotesView() {
     addLabel: 'Nova nota',
     onAdd: () => openNoteEditor({}),
     subtitle: (c) => (c && c.filtered && c.shown != null ? `${c.shown}` : `${state.notes.length || ''}`),
-    titleRow: (c, { sortBtn }) => html`<div class="vh-row notes-head"><h1>Diário e Notas</h1><div class="vh-right">${sortBtn}<button type="button" class="icon-btn" data-act="cats" aria-label="Categorias (ordem, nomes)">${ic('sliders', 'i sm')}</button></div></div>`,
+    titleRow: (c, { sortBtn }) => html`<div class="vh-row notes-head"><h1>Diário e Notas</h1><div class="vh-right">${sortBtn}${isL2() ? catsBtnL2() : html`<button type="button" class="icon-btn" data-act="cats" aria-label="Categorias (ordem, nomes)">${ic('sliders', 'i sm')}</button>`}</div></div>`,
+    // Layout 2: botões extras do cabeçalho de 2 linhas (o de Categorias, à esquerda da 🔍), se o cabeçalho os pedir
+    ...(l2 ? { l2Tools: () => catsBtnL2() } : {}),
     renderList: (c) => {
+      if (l2) lastSel = c.sel || {};
       const now = Date.now();
       const cats = catsOf(state, 'note');
       if (!state.notes.length && !cats.length) { c.shown = null; return emptyAll(); }
@@ -128,10 +141,55 @@ export function createNotesView() {
         }
         case 'cats': openCatManager('note'); return true;
         case 'quick-cat': createCat('note', t.dataset.name); haptic(); return true;
+        case 'voice-note': if (l2) recordVoiceNote(); return true; // Layout 2: 🎙 ao lado do +
         default: return false;
       }
     },
   });
+
+  /** a categoria filtrada, se for uma só (senão "Sem categoria") */
+  const voiceCat = () => {
+    const v = lastSel.cat || [];
+    return v.length === 1 && catsOf(state, 'note').some((c) => c.id === v[0]) ? v[0] : null;
+  };
+
+  /**
+   * Layout 2 — nota de voz em 2 toques: 🎙 abre o gravador já gravando; "Salvar" para e cria uma nota só com o
+   * áudio ("Nota de voz"), que aparece no topo do grupo. "Cancelar" descarta (nada é criado). Chamado dentro do
+   * toque no 🎙 (o microfone é pedido ali).
+   */
+  async function recordVoiceNote() {
+    const clip = await recordAudio({ title: 'Nota de voz', right: 'Salvar', autoStart: true, recHint: 'Gravando… “Salvar” para e guarda a nota' });
+    if (!clip) return;
+    newUndoStep();
+    const n = await saveNote({ title: 'Nota de voz', body: '', catId: voiceCat() }, { addAudios: [clip] });
+    haptic();
+    flashRow(`[data-view="notes"] .ncard[data-id="${n.id}"]`);
+  }
+
+  if (l2) {
+    // 🎙 redondo à esquerda do +, na mesma altura; some e volta junto com o +
+    const mount = view.mount;
+    view.mount = (el) => {
+      mount(el);
+      el.insertAdjacentHTML('beforeend', String(html`<button type="button" class="l2-mic" data-act="voice-note" aria-label="Gravar nota de voz">${ic('mic', 'i')}</button>`));
+      const mic = el.querySelector(':scope > .l2-mic');
+      const fab = el.querySelector(':scope > .fab');
+      const sync = () => {
+        let off = !fab || !fab.isConnected || fab.hidden;
+        if (!off) {
+          const cs = getComputedStyle(fab);
+          off = cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.05 || fab.getBoundingClientRect().top >= window.innerHeight;
+        }
+        mic.classList.toggle('l2-off', off);
+      };
+      if (fab) {
+        new MutationObserver(sync).observe(fab, { attributes: true });
+        fab.addEventListener('transitionend', sync);
+      }
+      sync();
+    };
+  }
   return view;
 }
 
@@ -154,6 +212,11 @@ export function openNoteEditor({ id = null, catId = null } = {}) {
   let saved = false;
   let discarded = false;
   const now = Date.now();
+  // Layout 2: 📷 e 🎙 fixos no começo da fileira de categorias (logo abaixo do título, à vista com o teclado aberto)
+  const l2 = isL2();
+  const catsRow = l2
+    ? html`<div class="l2-nrow"><div class="l2-nmedia"><button type="button" class="l2-nmb" data-act="add-photo" aria-label="Pôr foto">${ic('camera', 'i sm')}</button><button type="button" class="l2-nmb mic" data-act="add-audio" aria-label="Gravar áudio">${ic('mic', 'i sm')}</button></div><div class="chips note-cats" data-ref="cats"></div></div>`
+    : html`<div class="chips note-cats" data-ref="cats"></div>`;
 
   const ctl = openSheet({
     title: prev ? 'Nota' : 'Nova nota',
@@ -163,7 +226,7 @@ export function openNoteEditor({ id = null, catId = null } = {}) {
     backdropClose: false,
     body: html`<form class="note-form" novalidate autocomplete="off">
       <input type="text" name="title" class="note-title-in" value="${prev?.title || ''}" placeholder="Título (opcional)" autocapitalize="sentences" enterkeyhint="next">
-      <div class="chips note-cats" data-ref="cats"></div>
+      ${catsRow}
       <textarea name="body" class="note-body" placeholder="Escreva aqui…" autocapitalize="sentences">${prev?.body || ''}</textarea>
       <input type="file" accept="image/*" multiple hidden data-ref="files">
       <div class="note-audios" data-ref="audios"></div>
@@ -200,8 +263,8 @@ export function openNoteEditor({ id = null, catId = null } = {}) {
   const renderPhotos = () => {
     setHTML(photosEl, html`${keptIds().map((pid) => html`<div class="note-ph" data-pid="${pid}">${thumbs.get(pid) ? html`<img src="${thumbs.get(pid)}" alt="">` : html`<span class="pv-ph-load"></span>`}<button type="button" class="note-ph-x" data-act="rm-photo" data-pid="${pid}" aria-label="Tirar foto">${ic('x', 'i xs')}</button></div>`)}
       ${addPhotos.map((ph, i) => html`<div class="note-ph" data-new="${i}"><img src="${ph.thumb}" alt=""><button type="button" class="note-ph-x" data-act="rm-new" data-i="${i}" aria-label="Tirar foto">${ic('x', 'i xs')}</button></div>`)}
-      <button type="button" class="note-ph-add" data-act="add-photo">${ic('camera', 'i')}<span>Foto</span></button>
-      <button type="button" class="note-ph-add" data-act="add-audio">${ic('mic', 'i')}<span>Áudio</span></button>`);
+      ${l2 ? '' : html`<button type="button" class="note-ph-add" data-act="add-photo">${ic('camera', 'i')}<span>Foto</span></button>
+      <button type="button" class="note-ph-add" data-act="add-audio">${ic('mic', 'i')}<span>Áudio</span></button>`}`);
     for (const pid of keptIds()) {
       if (thumbs.has(pid)) continue;
       thumbs.set(pid, null);
@@ -270,7 +333,8 @@ export function openNoteEditor({ id = null, catId = null } = {}) {
     const act = b.dataset.act;
     if (act === 'add-photo') ctl.body.querySelector('[data-ref="files"]').click();
     if (act === 'add-audio') {
-      const a = await recordAudio({ title: 'Áudio na nota' });
+      // Layout 2: o gravador já abre gravando ("Usar" para e põe o áudio na nota)
+      const a = await recordAudio(l2 ? { title: 'Áudio na nota', autoStart: true, recHint: 'Gravando… “Usar” para e põe na nota' } : { title: 'Áudio na nota' });
       if (a) { const tmp = `new-${Date.now()}`; pendingAudio.set(tmp, a); addAudios.push({ tmp, ...a }); renderAudios(); }
     }
     if (act === 'aud-rm') {

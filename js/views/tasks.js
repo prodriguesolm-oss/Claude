@@ -9,10 +9,12 @@ import { state, setCatCollapsed, saveTask, deleteTask, saveTaskTree, applyTaskCh
 import { html, ic, openSheet, toast, shake, confirmDialog, setHTML } from '../ui.js';
 import { createListView } from './listview.js';
 import { viewHeader, starBtn, switchCell, textCell, segHTML, bindFormWidgets } from '../widgets.js';
-import { catsOf, dueInfo, sortPending, sortDone, daysToDue, isTopTask, subtasksOf, progressOf, nextStep, blockerOf, effectiveDue, doneChanges } from '../tasks.js';
+import { catsOf, dueInfo, sortPending, sortDone, daysToDue, isTopTask, subtasksOf, progressOf, nextStep, blockerOf, effectiveDue, doneChanges, urgencyOf, urgencyCounts, dueInfoNear } from '../tasks.js';
 import { openCatManager, createCat } from '../cats.js';
 import { matchScore, haptic, collator } from '../util.js';
 import { DAY, dateKey, dayLabel, fmtDateShort, fmtDayLong, fmtHM } from '../time.js';
+import { isL2 } from '../layout.js';
+import { openTaskBar, openDueMenu } from '../l2-taskbar.js';
 
 // prazo de uma tarefa com subtarefas: o dela, ou o mais próximo das subtarefas que faltam
 const dueOf = (t) => effectiveDue(t, subtasksOf(state, t.id));
@@ -23,6 +25,39 @@ const FACETS = [
   { id: 'fav', label: 'Favoritas', mode: 'all', options: [['fav', '★ Favoritas', (t) => !!t.favorite]] },
   { id: 'due', label: 'Prazo', mode: 'any', options: [['due', 'Com prazo', (t) => !!dueOf(t)], ['late', 'Atrasadas', isLate]] },
 ];
+
+// ---------- Layout 2 (Prático) ----------
+// "Para já": um botão na fileira de filtros (antes de Status) com as atrasadas + as que vencem hoje, contando o
+// prazo das etapas. Vermelho se há atrasada, laranja se só vencem hoje; some quando não há nada (a não ser ligado).
+const isNow = (t) => !!urgencyOf(t, subtasksOf(state, t.id));
+const NOW_FACET = { id: 'now', label: 'Para já', mode: 'all', options: [['now', 'Para já', isNow]] };
+const pendingTop = (catId = null) => state.tasks.filter((t) => isTopTask(t) && !t.done && (catId == null || t.catId === catId));
+
+/** Categorias (ordem, nomes): no Layout 2 com o ícone de etiqueta (o de "controles" é dos Ajustes ⚙) */
+const catsBtnL2 = () => html`<button type="button" class="icon-btn l2-ic l2-cats" data-act="cats" aria-label="Categorias (ordem, nomes)">${ic('tag', 'i sm')}</button>`;
+
+/** o prazo vira um botão (abre o menuzinho do prazo); só quando é o prazo da própria tarefa */
+const dueBtnL2 = (id, di) => html`<button type="button" class="tdue ${di.tone} l2-due" data-act="due-menu" data-id="${id}" aria-haspopup="menu" aria-label="Prazo: ${di.label} (tocar para mudar)">${ic('clock', 'i xxs')} <span class="l2-num">${di.label}</span></button>`;
+
+/** etiqueta da categoria: "1 atrasada" (vermelha) ou "1 vence hoje" (laranja) — aparece também com ela fechada */
+function catUrgencyTag(catId, now) {
+  const u = urgencyCounts(state, pendingTop(catId), now);
+  if (u.late) return html`<span class="l2-ctag late">${u.late} ${u.late === 1 ? 'atrasada' : 'atrasadas'}</span>`;
+  if (u.today) return html`<span class="l2-ctag today">${u.today} ${u.today === 1 ? 'vence hoje' : 'vencem hoje'}</span>`;
+  return '';
+}
+
+/** pinta o "Para já" (vermelho / laranja) e o esconde quando não há nada para já (a não ser que esteja ligado) */
+function decorateNow(root) {
+  const b = root.querySelector('[data-fdrop="now"]');
+  if (!b) return;
+  const on = b.getAttribute('aria-pressed') === 'true' || b.classList.contains('on');
+  const u = urgencyCounts(state, pendingTop());
+  b.classList.add('l2-urgent');
+  b.classList.toggle('late', u.late > 0);
+  b.classList.toggle('today', !u.late && u.today > 0);
+  b.hidden = !on && !(u.late + u.today);
+}
 
 const SORTS = [
   ['due', 'Prazo: o mais próximo primeiro (sem prazo no fim)', 'Prazo'],
@@ -49,13 +84,15 @@ function doneLabel(t, now) {
 
 export function taskRow(t, now = Date.now()) {
   const subs = subtasksOf(state, t.id);
-  const di = t.done ? null : dueInfo({ ...t, due: dueOf(t) }, now);
+  const l2 = isL2();
+  const di = t.done ? null : (l2 ? dueInfoNear : dueInfo)({ ...t, due: dueOf(t) }, now);
   const notes = (t.notes || '').trim().replace(/\s+/g, ' ');
   const pr = progressOf(subs);
   const nx = t.steps && !t.done ? nextStep(subs) : null;
+  // Layout 2: o prazo da própria tarefa vira botão (o que vem de uma etapa continua texto: o toque abre a tarefa)
   const meta = t.done
     ? html`<span class="tdue done">${ic('check', 'i xxs')} ${doneLabel(t, now)}</span>`
-    : di ? html`<span class="tdue ${di.tone}">${ic('clock', 'i xxs')} ${di.label}</span>` : '';
+    : di ? (l2 && t.due ? dueBtnL2(t.id, di) : html`<span class="tdue ${di.tone}">${ic('clock', 'i xxs')} ${di.label}</span>`) : '';
   const prog = subs.length ? html`<span class="tprog ${pr.done === pr.total ? 'full' : ''}">${ic(t.steps ? 'steps' : 'checklist', 'i xxs')} ${pr.done}/${pr.total}${t.steps ? ' etapas' : ''}</span>` : '';
   const open = subs.length && !t.subCollapsed && !t.done;
   return html`<div class="row trow ${t.done ? 'done' : ''} ${subs.length ? 'has-subs' : ''}" data-act="open-task" data-id="${t.id}" role="button" tabindex="0">
@@ -71,13 +108,14 @@ export function taskRow(t, now = Date.now()) {
 /** uma subtarefa: soltas têm o círculo normal; em etapas, o número — e o cadeado se depende de uma anterior */
 function subRow(parent, subs, st, i, now) {
   const blocker = st.done ? null : blockerOf(parent, subs, st.id);
-  const di = st.done ? null : dueInfo(st, now);
+  const l2 = isL2();
+  const di = st.done ? null : (l2 ? dueInfoNear : dueInfo)(st, now);
   const mark = st.done ? ic('checkCircleFill', 'i')
     : blocker ? ic('lock', 'i sm')
       : parent.steps ? html`<span class="tstep">${i + 1}</span>` : ic('checkCircle', 'i');
   return html`<div class="row trow tsub ${st.done ? 'done' : ''} ${blocker ? 'locked' : ''}" data-act="open-task" data-id="${st.id}" role="button" tabindex="0">
     <button type="button" class="tchk ${st.done ? 'on' : ''}" data-act="task-done" data-id="${st.id}" aria-label="${st.done ? 'Desmarcar' : blocker ? `Depois de ${blocker.title}` : 'Marcar como feita'}" aria-pressed="${st.done ? 'true' : 'false'}">${mark}</button>
-    <div class="row-main"><div class="row-title">${st.title}</div>${blocker || di || st.done ? html`<div class="row-sub">${blocker ? html`<span class="tlock">depois de “${blocker.title}”</span>` : ''}${st.done ? html`<span class="tdue done">${ic('check', 'i xxs')} ${doneLabel(st, now)}</span>` : di ? html`<span class="tdue ${di.tone}">${ic('clock', 'i xxs')} ${di.label}</span>` : ''}</div>` : ''}</div>
+    <div class="row-main"><div class="row-title">${st.title}</div>${blocker || di || st.done ? html`<div class="row-sub">${blocker ? html`<span class="tlock">depois de “${blocker.title}”</span>` : ''}${st.done ? html`<span class="tdue done">${ic('check', 'i xxs')} ${doneLabel(st, now)}</span>` : di ? (l2 ? dueBtnL2(st.id, di) : html`<span class="tdue ${di.tone}">${ic('clock', 'i xxs')} ${di.label}</span>`) : ''}</div>` : ''}</div>
   </div>`;
 }
 
@@ -93,11 +131,12 @@ export function createTasksView() {
       <button type="button" class="btn tinted sm" data-act="cats">Outra categoria…</button>
     </div>`;
 
+  const l2 = isL2();
   view = createListView({
     id: 'tasks',
     title: 'To do',
     placeholder: 'Buscar tarefas',
-    facets: FACETS,
+    facets: l2 ? [NOW_FACET, ...FACETS] : FACETS,
     facetItems: () => state.tasks.filter(isTopTask), // subtarefas aparecem dentro da tarefa delas
     sorts: SORTS,
     addLabel: 'Nova tarefa',
@@ -108,8 +147,10 @@ export function createTasksView() {
       return n ? `${n} ${n === 1 ? 'pendente' : 'pendentes'}` : '';
     },
     titleRow: (c, { count, sortBtn }) => viewHeader('To do', {
-      right: html`<span class="vh-count">${count}</span>${sortBtn}<button type="button" class="icon-btn" data-act="cats" aria-label="Categorias (ordem, nomes)">${ic('sliders', 'i sm')}</button>`,
+      right: html`<span class="vh-count">${count}</span>${sortBtn}${isL2() ? catsBtnL2() : html`<button type="button" class="icon-btn" data-act="cats" aria-label="Categorias (ordem, nomes)">${ic('sliders', 'i sm')}</button>`}`,
     }),
+    // Layout 2: botões extras do cabeçalho de 2 linhas (o de Categorias, à esquerda da 🔍), se o cabeçalho os pedir
+    ...(l2 ? { l2Tools: () => catsBtnL2() } : {}),
     renderList: (c) => {
       const now = Date.now();
       const cats = catsOf(state, 'task');
@@ -132,7 +173,7 @@ export function createTasksView() {
         const showDone = onlyDone || !!c.q || openDone.has(cat.id);
         return html`<section class="tcat ${collapsed ? 'collapsed' : ''}" data-cat="${cat.id}">
           <div class="tcat-h">
-            <button type="button" class="tcat-toggle" data-act="cat-toggle" data-id="${cat.id}" aria-expanded="${collapsed ? 'false' : 'true'}">${ic('chevDown', 'i sm tcat-chev')}<span class="tcat-name">${cat.name}</span><small>${pendAll || ''}</small></button>
+            <button type="button" class="tcat-toggle" data-act="cat-toggle" data-id="${cat.id}" aria-expanded="${collapsed ? 'false' : 'true'}">${ic('chevDown', 'i sm tcat-chev')}<span class="tcat-name">${cat.name}</span><small>${pendAll || ''}</small>${l2 ? catUrgencyTag(cat.id, now) : ''}</button>
             <button type="button" class="tcat-add" data-act="task-add" data-id="${cat.id}" aria-label="Nova tarefa em ${cat.name}">${ic('plus', 'i sm')}</button>
           </div>
           ${collapsed ? '' : html`<div class="group tcat-list">
@@ -156,7 +197,13 @@ export function createTasksView() {
           if (x) setTaskCollapsed(id, !x.subCollapsed);
           return true;
         }
-        case 'sub-add': openTaskForm({ parentId: id }); return true;
+        // Layout 2: "+ Etapa" / "+ Subtarefa" usam a barra (confirmar adiciona e continua)
+        case 'sub-add': if (!(isL2() && openTaskBar({ parentId: id }))) openTaskForm({ parentId: id }); return true;
+        case 'due-menu': { // Layout 2: o prazo da tarefa abre o menuzinho do prazo
+          const x = state.tasks.find((k) => k.id === id);
+          if (x) openDueMenu(t, x);
+          return true;
+        }
         case 'open-task': openTaskForm({ id }); return true;
         case 'task-add': addTask(id); return true;
         case 'cat-toggle': {
@@ -174,6 +221,14 @@ export function createTasksView() {
       }
     },
   });
+  if (l2) {
+    // depois de desenhar os filtros, pinta o "Para já" (vermelho / laranja) e o esconde quando não há nada
+    const mount = view.mount;
+    view.mount = (el) => {
+      mount(el);
+      new MutationObserver(() => decorateNow(el)).observe(el, { childList: true, subtree: true });
+    };
+  }
   return view;
 }
 
@@ -204,6 +259,8 @@ async function toggleDone(id, btn) {
 /** + (do topo ou de uma categoria): sem categorias ainda, abre o cadastro delas */
 function addTask(catId = null) {
   if (!catsOf(state, 'task').length) { openCatManager('task'); return; }
+  // Layout 2: a barra de nova tarefa (presa acima do teclado), no lugar do formulário
+  if (isL2() && openTaskBar({ catId, onMore: (d) => openTaskForm({ catId: d.catId, prefill: { title: d.text, due: d.due } }) })) return;
   openTaskForm({ catId });
 }
 
@@ -212,8 +269,9 @@ function addTask(catId = null) {
 /**
  * Tarefa: título, categoria, prazo, observações, favorita e as subtarefas (soltas ou em etapas, com ↑ ↓).
  * Subtarefa (parentId): título, prazo e observações; a categoria é a da tarefa principal.
+ * prefill (Layout 2, "Mais opções" da barra): { title, due } já escolhidos na barra.
  */
-export function openTaskForm({ id = null, catId = null, parentId = null } = {}) {
+export function openTaskForm({ id = null, catId = null, parentId = null, prefill = null } = {}) {
   const prev = id ? state.tasks.find((t) => t.id === id) : null;
   const parent = state.tasks.find((t) => t.id === (prev?.parentId || parentId)) || null;
   if (parent) return openSubtaskForm(prev, parent);
@@ -226,15 +284,15 @@ export function openTaskForm({ id = null, catId = null, parentId = null } = {}) 
     title: prev ? 'Editar tarefa' : 'Nova tarefa',
     right: 'Salvar',
     body: html`<form class="form" novalidate autocomplete="off">
-      <div class="form-group">${textCell('title', 'Título', prev?.title || '', { placeholder: 'Ex.: Óculos de grau', required: true })}</div>
+      <div class="form-group">${textCell('title', 'Título', prev?.title || prefill?.title || '', { placeholder: 'Ex.: Óculos de grau', required: true })}</div>
       <div class="group-label">Categoria</div>
       <div class="form-group pad">${segHTML('catId', cats.map((c) => [c.id, c.name]), cat0, 'wrap')}</div>
       <div class="group-label">Subtarefas <span class="req">opcional</span></div>
       <div class="form-group" data-ref="subs"></div>
       <div class="group-foot" data-ref="subsfoot"></div>
       <div class="form-group">
-        ${switchCell('hasDue', 'Prazo', !!prev?.due, 'calendar')}
-        <div data-show-when="hasDue"><label class="cell"><span class="cell-ic">${ic('clock', 'i sm')}</span><span class="lbl grow">Terminar até</span><input type="date" name="due" value="${prev?.due || dateKey(now + 7 * DAY)}"></label></div>
+        ${switchCell('hasDue', 'Prazo', !!(prev?.due || prefill?.due), 'calendar')}
+        <div data-show-when="hasDue"><label class="cell"><span class="cell-ic">${ic('clock', 'i sm')}</span><span class="lbl grow">Terminar até</span><input type="date" name="due" value="${prev?.due || prefill?.due || dateKey(now + 7 * DAY)}"></label></div>
       </div>
       <div class="form-group">${textCell('notes', 'Obs.', prev?.notes || '', { placeholder: 'Opcional (autor, link, onde assistir…)', multiline: true })}</div>
       <div class="form-group">${switchCell('favorite', 'Favorita', !!prev?.favorite, 'star')}${prev ? switchCell('done', 'Feita', !!prev.done, 'checkCircle') : ''}</div>

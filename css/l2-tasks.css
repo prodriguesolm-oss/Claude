@@ -1,1 +1,155 @@
-/* Layout 2 — Prático: tasks (só vale com html[data-layout="2"]) */
+/* Layout 2 — Prático: To do (só vale com html[data-layout="2"]).
+   - barra de nova tarefa presa acima do teclado (vidro escuro, cantos de 22px) e o menu de categoria dela;
+   - prazo da tarefa como botão (toque de 44px) + menuzinho do prazo (220px, vidro escuro);
+   - "Para já" na fileira de filtros (vermelho / laranja), etiqueta "1 atrasada" / "1 vence hoje" nas categorias;
+   - cores fixas de tempo: vermelho = atrasada, laranja = hoje, roxo = em breve, cinza = informação. */
+
+/* ---------- Categorias (ícone de etiqueta) ----------
+   Se o cabeçalho de 2 linhas mostrar o botão vindo de cfg.l2Tools() num nó próprio (filho direto do header.vh),
+   o da linha do título sai — nunca aparecem dois. Sem isso, o da linha do título continua (funciona sozinho). */
+html[data-layout="2"] :is([data-view="tasks"], [data-view="notes"]) header.vh:has(> :not([data-ref="title"]) [data-act="cats"]) [data-ref="title"] [data-act="cats"] { display: none; }
+
+/* ---------- prazos com as cores de sempre do Layout 2 ---------- */
+html[data-layout="2"] .tdue.soon { color: var(--l2-soon); }
+html[data-layout="2"] .trow .row-sub { overflow: visible; } /* a área de toque do prazo passa um pouco da linha */
+html[data-layout="2"] .l2-due {
+  position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 3px; flex: none;
+  height: 20px; margin: -1px 0; padding: 0 7px; border-radius: 10px;
+  font-size: 13px; font-weight: 600; background: var(--fill2); transition: background .15s, transform .15s;
+}
+/* toque de 44px sem roubar o toque do título da tarefa: quase nada para cima (só o respiro abaixo do título) e o
+   resto para baixo, no espaço entre esta linha e o título da seguinte (por isso o z-index: fica por cima dela) */
+html[data-layout="2"] .l2-due::after { content: ""; position: absolute; left: -4px; right: -4px; top: -3px; bottom: -21px; }
+html[data-layout="2"] .l2-due.late { background: rgba(255, 69, 58, .15); }
+html[data-layout="2"] .l2-due.today { background: rgba(255, 159, 10, .15); }
+html[data-layout="2"] .l2-due.soon { background: rgba(142, 140, 255, .16); }
+html[data-layout="2"] .l2-due:active { transform: scale(.94); background: var(--fill); }
+
+/* ---------- categorias: etiqueta do que é urgente (aparece também com a categoria fechada) ---------- */
+html[data-layout="2"] .l2-ctag {
+  flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 10px;
+  font-size: 12px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+html[data-layout="2"] .l2-ctag.late { color: var(--l2-now); background: rgba(255, 69, 58, .15); }
+html[data-layout="2"] .l2-ctag.today { color: var(--l2-warn); background: rgba(255, 159, 10, .15); }
+html[data-layout="2"] .tcat.collapsed .l2-ctag { opacity: 1; }
+
+/* ---------- "Para já" na fileira de filtros ---------- */
+html[data-layout="2"] .fdrop.l2-urgent.late:not(.on) { background: rgba(255, 69, 58, .18); color: #ff6961; }
+html[data-layout="2"] .fdrop.l2-urgent.today:not(.on) { background: rgba(255, 159, 10, .18); color: var(--l2-warn); }
+html[data-layout="2"] .fdrop.l2-urgent:not(.on) { font-weight: 650; }
+html[data-layout="2"] .fdrop.l2-urgent:not(.on) small { color: inherit; opacity: .9; }
+
+/* ---------- leve destaque de 1 s (tarefa nova, prazo trocado, nota de voz nova) ---------- */
+/* (um tom por cima do fundo, qualquer que seja ele: linha transparente ou cartão) */
+html[data-layout="2"] .l2-flash { animation: l2-flash 1s ease-out; }
+@keyframes l2-flash {
+  0%, 35% { box-shadow: inset 0 0 0 100vmax rgba(142, 140, 255, .26); }
+  100% { box-shadow: inset 0 0 0 100vmax rgba(142, 140, 255, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-layout="2"] .l2-flash { animation: none; box-shadow: inset 0 0 0 100vmax rgba(142, 140, 255, .2); }
+}
+
+/* ---------- barra de nova tarefa (presa acima do teclado) ---------- */
+html[data-layout="2"].l2-tb-on [data-view="tasks"] > .fab { opacity: 0; transform: scale(.85); transition: opacity .18s, transform .18s; }
+html[data-layout="2"] .l2-tb-wrap { position: absolute; inset: 0; pointer-events: auto; }
+html[data-layout="2"] .l2-tb-wrap.closing, html[data-layout="2"] .l2-dm-wrap.closing { pointer-events: none; }
+html[data-layout="2"] .l2-tb-scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, .18); opacity: 0; transition: opacity .2s; }
+html[data-layout="2"] .l2-tb-wrap.open .l2-tb-scrim { opacity: 1; }
+html[data-layout="2"] .l2-tb-wrap.closing .l2-tb-scrim { opacity: 0; }
+html[data-layout="2"] .l2-tb {
+  position: absolute; left: calc(8px + var(--safe-l)); right: calc(8px + var(--safe-r)); bottom: calc(8px + var(--safe-b));
+  padding: 8px; border-radius: 22px;
+  background: var(--l2-glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  border: .5px solid var(--l2-glass-line); box-shadow: 0 10px 36px rgba(0, 0, 0, .55);
+  transform: translateY(14px); opacity: 0; transition: transform .22s cubic-bezier(.3, .7, .3, 1), opacity .18s;
+}
+html[data-layout="2"] .l2-tb-wrap.kb .l2-tb { bottom: 6px; } /* teclado aberto: encosta nele */
+html[data-layout="2"] .l2-tb-wrap.open .l2-tb { transform: none; opacity: 1; }
+html[data-layout="2"] .l2-tb-wrap.closing .l2-tb { transform: translateY(14px); opacity: 0; }
+html[data-layout="2"] .l2-tb-r1 { display: flex; align-items: center; gap: 6px; height: 40px; }
+html[data-layout="2"] .l2-tb-r1 > span[data-ref="cat"] { display: contents; }
+html[data-layout="2"] .l2-tb-cat, html[data-layout="2"] .l2-tb-ctx {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; max-width: 38%; height: 34px; padding: 0 10px 0 12px;
+  border-radius: 17px; font-size: 15px; font-weight: 600; white-space: nowrap;
+}
+html[data-layout="2"] .l2-tb-cat { position: relative; background: var(--l2-hint-bg); color: var(--l2-hint-fg); }
+html[data-layout="2"] .l2-tb-cat::after { content: ""; position: absolute; inset: -5px -3px; } /* toque de 44px */
+html[data-layout="2"] .l2-tb-cat.solo { padding-right: 12px; }
+html[data-layout="2"] .l2-tb-cat:active { background: rgba(142, 140, 255, .3); }
+html[data-layout="2"] .l2-tb-ctx { background: var(--fill2); color: var(--text2); padding-left: 10px; }
+html[data-layout="2"] .l2-tb-cat span, html[data-layout="2"] .l2-tb-ctx span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html[data-layout="2"] .l2-tb-cat .i, html[data-layout="2"] .l2-tb-ctx .i { flex: none; }
+html[data-layout="2"] .l2-tb-in {
+  flex: 1; min-width: 0; height: 38px; padding: 0 14px; border: 0; outline: 0; border-radius: 19px;
+  background: rgba(118, 118, 128, .24); color: var(--text); font-size: 17px; -webkit-appearance: none; appearance: none;
+}
+html[data-layout="2"] .l2-tb-in::placeholder { color: var(--text2); }
+html[data-layout="2"] .l2-tb-go {
+  position: relative; flex: none; width: 36px; height: 36px; border-radius: 18px; display: grid; place-items: center;
+  background: var(--fill2); color: var(--text3); transition: background .15s, color .15s, transform .15s;
+}
+html[data-layout="2"] .l2-tb-go::after { content: ""; position: absolute; inset: -4px; }
+html[data-layout="2"] .l2-tb-go.ready { background: var(--accent2); color: #fff; }
+html[data-layout="2"] .l2-tb-go:active { transform: scale(.9); }
+html[data-layout="2"] .l2-tb-r2 {
+  display: flex; align-items: center; gap: 6px; margin: 8px -8px 0; padding: 0 8px;
+  overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+}
+html[data-layout="2"] .l2-tb-r2::-webkit-scrollbar { display: none; }
+html[data-layout="2"] .l2-tb-due, html[data-layout="2"] .l2-tb-more {
+  position: relative; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px;
+  border-radius: 15px; font-size: 14px; font-weight: 600; white-space: nowrap; transition: background .15s, color .15s;
+}
+html[data-layout="2"] .l2-tb-due { background: var(--fill2); color: var(--text); }
+html[data-layout="2"] .l2-tb-due.on { background: var(--accent2); color: #fff; }
+html[data-layout="2"] .l2-tb-due .i { color: inherit; }
+html[data-layout="2"] .l2-tb-date input {
+  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; -webkit-appearance: none; appearance: none;
+}
+html[data-layout="2"] .l2-tb-more { color: var(--accent); }
+html[data-layout="2"] .l2-tb-more:active, html[data-layout="2"] .l2-tb-due:active { opacity: .75; }
+
+/* menu de categoria da barra (abre para cima, sem fechar o teclado) */
+html[data-layout="2"] .l2-tb-menu {
+  position: absolute; min-width: 170px; max-width: min(260px, calc(100% - 16px)); overflow-y: auto; padding: 6px 0;
+  border-radius: 22px; background: var(--l2-glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  border: .5px solid var(--l2-glass-line); box-shadow: 0 12px 40px rgba(0, 0, 0, .6);
+  animation: l2-pop .18s ease-out; transform-origin: bottom left;
+}
+html[data-layout="2"] .l2-tb-mopt {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 16px;
+  font-size: 16px; text-align: left; color: var(--text);
+}
+html[data-layout="2"] .l2-tb-mopt + .l2-tb-mopt { border-top: .5px solid rgba(255, 255, 255, .08); }
+html[data-layout="2"] .l2-tb-mopt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-layout="2"] .l2-tb-mopt.on { color: var(--l2-hint-fg); font-weight: 600; }
+html[data-layout="2"] .l2-tb-mopt .i { color: var(--accent); }
+html[data-layout="2"] .l2-tb-mopt:active { background: rgba(255, 255, 255, .08); }
+@keyframes l2-pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+
+/* ---------- menuzinho do prazo (preso ao prazo da tarefa) ---------- */
+html[data-layout="2"] .l2-dm-wrap { position: absolute; inset: 0; pointer-events: auto; }
+html[data-layout="2"] .l2-dm-scrim { position: absolute; inset: 0; }
+html[data-layout="2"] .l2-dm {
+  position: absolute; width: 220px; padding: 6px 0; border-radius: 22px; overflow: hidden;
+  background: var(--l2-glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  border: .5px solid var(--l2-glass-line); box-shadow: 0 14px 44px rgba(0, 0, 0, .6);
+  opacity: 0; transform: scale(.96); transform-origin: top left; transition: opacity .18s, transform .18s;
+}
+html[data-layout="2"] .l2-dm.up { transform-origin: bottom left; }
+html[data-layout="2"] .l2-dm-wrap.open .l2-dm { opacity: 1; transform: none; }
+html[data-layout="2"] .l2-dm-wrap.closing .l2-dm { opacity: 0; }
+html[data-layout="2"] .l2-dm-opt {
+  position: relative; display: flex; align-items: center; gap: 6px; width: 100%; height: 44px; padding: 0 14px 0 10px;
+  font-size: 16px; color: var(--text); text-align: left; cursor: pointer;
+}
+html[data-layout="2"] .l2-dm-opt + .l2-dm-opt { border-top: .5px solid rgba(255, 255, 255, .08); }
+html[data-layout="2"] .l2-dm-opt:active { background: rgba(255, 255, 255, .08); }
+html[data-layout="2"] .l2-dm-opt small { flex: none; font-size: 13px; color: var(--text2); font-variant-numeric: tabular-nums; }
+html[data-layout="2"] .l2-dm-opt.on { font-weight: 600; }
+html[data-layout="2"] .l2-dm-chk { flex: none; width: 18px; display: grid; place-items: center; color: var(--accent); }
+html[data-layout="2"] .l2-dm-opt input[type="date"] {
+  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; -webkit-appearance: none; appearance: none;
+}
