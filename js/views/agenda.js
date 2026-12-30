@@ -30,6 +30,9 @@ const leftText = (end, now) => { const m = Math.ceil((end - now) / MIN); return 
 const inText = (start, now) => { const m = Math.ceil((start - now) / MIN); return m <= 0 ? 'agora' : `em ${fmtDur(m)}`; };
 const reduceMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const WARN_DAYS = 22; // pontinho de aviso na faixa de dias: de hoje até 3 semanas à frente
+// depois de "■ Terminei" / "✓ Fiz esta", a linha do tempo ignora toques por um instante: no toque duplo (ou
+// triplo), o 2º toque cairia no que se redesenhou no lugar do botão (a pílula "Adiantar", o ✕, o bloco de baixo)
+const L2_QUIET = 500; // ms
 
 const PX = 1; // pixels por minuto (60px por hora)
 // v23: a linha do tempo é contínua — rolando para cima ou para baixo você passa pelos outros dias.
@@ -66,6 +69,7 @@ export function createAgendaView() {
   let scrollRaf = 0;
   let stripTimer = 0;
   let stripRaf = 0;
+  let l2QuietUntil = 0; // Layout 2: até quando (performance.now) a linha do tempo ignora toques (ver L2_QUIET)
 
   const els = {};
 
@@ -116,6 +120,7 @@ export function createAgendaView() {
     // trocar de dia deslizando só fora dos blocos (deslizar um bloco para a esquerda tira ele da agenda)
     bindSwipe(els.body, (dir) => { if (mode === 'day') select(addDays(selected, dir)); }, (t) => !t.closest('.tl-b') && !(isL2() && t.closest('.l2-bact')));
     bindDrag(els.body);
+    if (isL2()) bindPressL2();
     onUndoChange(syncUndo);
     syncUndo();
     onGapHint(() => { if (mode === 'day') renderDay(); });
@@ -169,6 +174,8 @@ export function createAgendaView() {
     const modeBtn = t.closest('[data-mode]');
     if (modeBtn) { setMode(modeBtn.dataset.mode); return; }
     if (t.closest('.ag-todos')) return; // a lista de Afazeres cuida dos próprios toques
+    // Layout 2: logo depois de "Terminei" / "Fiz esta", o 2º toque não vira outra ação (pílula, ✕, bloco, horário vazio)
+    if (isL2() && performance.now() < l2QuietUntil && t.closest('.tl')) return;
     const day = t.closest('[data-day]');
     if (day) { select(Number(day.dataset.day)); return; }
     const block = t.closest('[data-key]');
@@ -216,6 +223,19 @@ export function createAgendaView() {
 
   // ---------- Layout 2: botões novos da Agenda ----------
 
+  /** o ■ / ✓ do bloco afunda enquanto o dedo está nele (no lugar de :active — ver .l2-press no CSS) */
+  function bindPressL2() {
+    let pressed = null;
+    const unpress = () => { pressed?.classList.remove('l2-press'); pressed = null; };
+    root.addEventListener('pointerdown', (e) => {
+      unpress();
+      pressed = e.target.closest?.('.l2-bbtn') || null;
+      pressed?.classList.add('l2-press');
+    }, { passive: true });
+    root.addEventListener('pointerup', unpress, { passive: true });
+    root.addEventListener('pointercancel', unpress, { passive: true });
+  }
+
   /** um toque num botão do Layout 2 (o 🔍 precisa abrir o teclado dentro deste mesmo toque: nada de await antes) */
   async function onL2Act(b) {
     const act = b.dataset.act;
@@ -238,12 +258,16 @@ export function createAgendaView() {
       const occ = key && occByKey(state, key);
       if (!occ) return;
       b.disabled = true;
+      l2QuietUntil = performance.now() + L2_QUIET; // (o botão some ao redesenhar: o "disabled" não segura o 2º toque)
       newUndoStep();
       haptic();
       try {
         if (act === 'l2-finish') { if (occ.status === 'ongoing') await finishNow(occ); } // se abrir um espaço, aparece o "Adiantar"
         else if (occ.status === 'choose') await markDone(occ); // "Fiz esta": fica só esta opção, feita
-      } finally { b.disabled = false; }
+      } finally {
+        b.disabled = false;
+        l2QuietUntil = performance.now() + L2_QUIET; // conta de novo a partir do redesenho (a gravação pode demorar)
+      }
     }
   }
 
@@ -262,19 +286,47 @@ export function createAgendaView() {
   function goToWarning(kind) {
     const ds = selected;
     const de = addDays(ds, 1);
-    const sel = kind === 'choose' ? '.tl-b.st-choose' : '.tl-b.conflict';
-    const el = [...els.body.querySelectorAll(sel)]
-      .filter((x) => Number(x.dataset.start) < de && Number(x.dataset.end) > ds)
-      .sort((a, b) => Number(a.dataset.start) - Number(b.dataset.start))[0];
-    if (!el) return;
+    const p = firstProblem(kind, ds, de);
+    const el = p && [...els.body.querySelectorAll('.tl-b')].find((x) => x.dataset.key === p.key);
+    const tl = tlEl();
+    if (!el || !tl) return;
     const still = reduceMotion();
-    const delta = el.getBoundingClientRect().top - (els.head.getBoundingClientRect().bottom + 16);
+    // o horário p.t fica logo abaixo do cabeçalho (16 px): a linha de referência (REF) continua no dia escolhido
+    const delta = tl.getBoundingClientRect().top + ((p.t - wStart) / MIN) * PX - (els.head.getBoundingClientRect().bottom + 16);
     root.scrollTo({ top: Math.max(0, root.scrollTop + delta), behavior: still ? 'auto' : 'smooth' });
     if (still) return; // "Reduzir movimento": sem piscar
     el.classList.remove('l2-blink');
     void el.offsetWidth;
     el.classList.add('l2-blink');
     el.addEventListener('animationend', () => el.classList.remove('l2-blink'), { once: true });
+  }
+
+  /**
+   * Layout 2: o primeiro problema do dia [ds, de), com o mesmo critério do título (⚠ e "escolha") ->
+   * { key: o bloco que pisca, t: até onde rolar } | null. Um bloco que começou na véspera (o Dormir das 23:30)
+   * não leva a tela para o dia anterior: o horário nunca é antes do começo do dia (nem tão perto do fim que a
+   * linha de referência passe para o dia seguinte). Num conflito, a sobreposição aparece: o começo do primeiro
+   * bloco ou, se ele começou muito antes, 1h antes do começo da sobreposição (ex.: a Academia das 6:30 dentro do Dormir).
+   */
+  function firstProblem(kind, ds, de) {
+    const occs = expand(state, ds, de).filter((o) => o.start < de && o.end > ds);
+    const clip = (t) => Math.min(Math.max(t, ds), de - (REF - 16 + 1) * MIN / PX);
+    if (kind === 'choose') {
+      const o = occs.filter((x) => x.status === 'choose').sort((a, b) => a.start - b.start)[0];
+      return o ? { key: o.key, t: clip(o.start) } : null;
+    }
+    const its = layoutColumns(occs.map((o) => ({ o, s: o.start, e: o.end }))).filter((i) => i.conflict);
+    // dois desses brigam entre si? (a mesma regra da linha do tempo: as opções do mesmo Plano B não brigam)
+    const clash = (a, b) => layoutColumns([{ o: a.o, s: a.s, e: a.e }, { o: b.o, s: b.s, e: b.e }]).some((i) => i.conflict);
+    let best = null;
+    for (const a of its) {
+      for (const b of its) {
+        if (a === b || a.s > b.s || !(b.s < a.e) || !clash(a, b)) continue; // a: o que começa primeiro
+        const at = Math.max(b.s, ds); // começo da sobreposição, dentro do dia
+        if (!best || at < best.at || (at === best.at && a.s < best.s)) best = { key: a.o.key, s: a.s, at };
+      }
+    }
+    return best ? { key: best.key, t: clip(Math.max(best.s, best.at - 60 * MIN)) } : null;
   }
 
   /** toque simples abre a ficha; toque triplo (no mesmo bloco) oferece um Plano B */
@@ -786,7 +838,13 @@ export function createAgendaView() {
     if (!act) return block;
     const label = act === 'finish' ? 'Terminei' : 'Fiz esta';
     const aria = act === 'finish' ? `Terminei agora: ${o.title}` : `Fiz esta opção: ${o.title}`;
-    return html`${block}<div class="l2-bact ${actC ? 'c' : ''} ${compact ? 'short' : ''}" style="top:${top}px;height:${h}px;left:${left};width:${width}"><button type="button" class="l2-bbtn" data-act="l2-${act}" data-l2-key="${o.key}" aria-label="${aria}">${act === 'finish' ? ic('stop', 'i xxs', true) : ic('check', 'i xxs')}<span>${label}</span></button></div>`;
+    // bloco baixinho de 15–25 min (desenhado com a altura mínima de 24 px): o botão cabe no próprio horário,
+    // sem cobrir o canto do bloco seguinte, que fica por cima da sobra (CSS: .short)
+    const bh = compact ? Math.min(h, y(it.e) - top) : h;
+    // um div com papel de botão (o toque é tratado no onClick, como o dos blocos): um <button> de verdade "puxa"
+    // para si os toques que caem perto dele (ajuste de toque do iPhone e do Chrome) — no canto do bloco vizinho
+    // ou num horário vazio logo abaixo, o toque terminaria este bloco em vez de abrir o vizinho
+    return html`${block}<div class="l2-bact ${actC ? 'c' : ''} ${compact ? 'short' : ''}" style="top:${top}px;height:${bh}px;left:${left};width:${width}"><div class="l2-bbtn" role="button" data-act="l2-${act}" data-l2-key="${o.key}" aria-label="${aria}">${act === 'finish' ? ic('stop', 'i xxs', true) : ic('check', 'i xxs')}<span>${label}</span></div></div>`;
   }
 
   /** Layout 2: o "Adiantar" já com as escolhas, na mesma pílula: [↑ Adiantar “Trabalho”] [Tudo] [✕] */

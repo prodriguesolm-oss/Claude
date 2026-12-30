@@ -740,8 +740,9 @@ export async function createVisitAt(placeId, { start = defaultStart(), minutes =
 /**
  * Cria um horário avulso só com o título (o mesmo que salvar o "Horário avulso"), perguntando o que fazer
  * se bater com outro horário. Usado pelos atalhos do Layout 2. -> o item salvo, ou undefined se desistiu.
+ * noTodo / remind: "Não incluir em Afazeres" e a notificação (o atalho repete os do último avulso com esse título).
  */
-export async function createItemAt(title, { start = defaultStart(), minutes = 60, prefill = {} } = {}) {
+export async function createItemAt(title, { start = defaultStart(), minutes = 60, prefill = {}, noTodo = false, remind = null } = {}) {
   const t = String(title || '').trim();
   if (!t) return undefined;
   const end = start + minutes * MIN;
@@ -750,7 +751,7 @@ export async function createItemAt(title, { start = defaultStart(), minutes = 60
     res = await resolveConflicts({ key: 'new', start, end, title: t });
     if (!res) return undefined;
   }
-  const saved = await saveItem({ title: t, note: '', start: res.start, end: res.end });
+  const saved = await saveItem({ title: t, note: '', start: res.start, end: res.end, remind, noTodo: !!noTodo });
   await applyMoves(res.moves);
   await afterSave(prefill, `item:${saved.id}`);
   return saved;

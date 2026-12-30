@@ -76,13 +76,19 @@ html[data-layout="2"] .l2-bbtn {
   background: var(--l2-glass); border: .5px solid var(--l2-glass-line); color: #fff;
   -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: 0 3px 10px rgba(0, 0, 0, .4);
   font-size: 13px; font-weight: 650; white-space: nowrap; transition: transform .12s;
+  cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; /* (é um div com papel de botão) */
 }
 html[data-layout="2"] .l2-bbtn::after { content: ""; position: absolute; inset: -8px; } /* toque de 44 px */
-html[data-layout="2"] .l2-bbtn:active { transform: scale(.94); background: rgba(58, 58, 60, .92); }
+/* afunda enquanto o dedo está nele (classe posta no toque, no agenda.js): com :active, o Chrome trata o botão
+   como alvo e "puxa" para ele os toques que caem perto, no bloco vizinho */
+html[data-layout="2"] .l2-bbtn.l2-press { transform: scale(.94); background: rgba(58, 58, 60, .92); }
 html[data-layout="2"] .l2-bbtn .i { width: 11px; height: 11px; }
 html[data-layout="2"] .l2-bact.c .l2-bbtn { width: 32px; padding: 0; }
 html[data-layout="2"] .l2-bact.c .l2-bbtn span { display: none; }
-html[data-layout="2"] .l2-bact.short .l2-bbtn { bottom: auto; top: 50%; margin-top: -14px; right: 4px; }
+/* bloco baixo: o botão no meio da altura da camada (que, em 15–25 min, é só o horário do bloco: o botão encolhe
+   para não cobrir o bloco seguinte) e o toque maior só para os lados — nada passa para o bloco de cima ou o de baixo */
+html[data-layout="2"] .l2-bact.short .l2-bbtn { top: 0; bottom: 0; height: auto; max-height: 28px; margin: auto 0; right: 4px; }
+html[data-layout="2"] .l2-bact.short .l2-bbtn::after { top: 0; bottom: 0; }
 /* some enquanto você arrasta, redimensiona ou desliza o bloco (e com o bloco selecionado, das bolinhas) */
 html[data-layout="2"] .drag-mode .l2-bact,
 html[data-layout="2"] .tl-b.sel + .l2-bact,
@@ -126,6 +132,9 @@ html[data-layout="2"] .l2-ha.pri { background: #fff; color: #000; }
 html[data-layout="2"] .l2-ha:active { transform: scale(.97); background: rgba(255, 255, 255, .25); }
 html[data-layout="2"] .l2-ha.pri:active { background: rgba(255, 255, 255, .8); }
 html[data-layout="2"] .l2-ha .i.fill { width: 12px; height: 12px; }
+/* a ficha já fechando (Terminei, Feito, Não aconteceu…): ela se redesenhou antes de fechar, então o 2º toque de
+   um toque duplo cairia no botão novo do mesmo lugar ("Desfazer conclusão", "Marcar como feito"…) — não cai */
+html[data-layout="2"] .sheet-wrap.closing .l2-hero-acts { pointer-events: none; }
 @media (max-width: 360px) {
   html[data-layout="2"] .l2-ha { font-size: 14px; padding: 0 10px; }
   html[data-layout="2"] .l2-ha-more { display: none; } /* "Terminei agora" vira "Terminei" */

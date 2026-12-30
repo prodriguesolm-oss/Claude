@@ -8,7 +8,11 @@
 //  - faixa de dias com pontinho nos dias com sobreposição ou opção para escolher (de hoje a 3 semanas);
 //  - atalhos nos três menus de adicionar (horário vazio, +, "O que você fez nesse horário?");
 //  - Afazeres: ✓ de um toque, "Agora · faltam 40 min", "em 40 min" nos 2 próximos, números que andam sem redesenhar;
-//  - tudo desfeito pelo ↶; nenhum aviso (toast) de mudança; nada disso no Layout 1.
+//  - tudo desfeito pelo ↶; nenhum aviso (toast) de mudança; nada disso no Layout 1;
+//  - correções da revisão: toque duplo/triplo no ■ / ✓ e nos botões da ficha não vira outra ação; o ⚠ de um dia
+//    cujo bloco sobreposto começou na véspera não volta para o dia anterior; o ■ não pega o toque do bloco
+//    vizinho nem o de um horário vazio logo abaixo (nem em bloco curto); o atalho de avulso repetido traz
+//    "Não incluir em Afazeres" e a notificação da última vez.
 // Uso: python3 -m http.server 8841 (na raiz do projeto) e depois: APP_URL=http://localhost:8841/ node tests/l2-agenda.cjs
 const { chromium, devices } = require('playwright');
 const path = require('path');
@@ -95,13 +99,60 @@ async function seedSimple() {
   await s.saveItem({ title: 'Mercado', start: at(-3, 18), end: at(-3, 19) });
 }
 
+// --- correções da revisão ---
+// itens colados (o "Adiantar" aparece bem onde estava o ■), coisas para os botões da ficha e um Plano B que passou
+async function seedTaps() {
+  const s = await import('./js/store.js'); const t = await import('./js/time.js'); const sch = await import('./js/schedule.js');
+  await s.updateSettings({ installHintDismissed: true, lastBackupAt: Date.now() });
+  const T = t.startOfDay(Date.now()); const at = (d, h, m = 0) => t.addDays(T, d) + (h * 60 + m) * 60000;
+  await s.saveItem({ title: 'Café', start: at(0, 8), end: at(0, 8, 30) });
+  await s.saveItem({ title: 'Almoço com a Ana', start: at(0, 12), end: at(0, 13) });
+  await s.saveItem({ title: 'Trabalho', start: at(0, 13), end: at(0, 17) });
+  await s.saveItem({ title: 'Reunião', start: at(0, 17), end: at(0, 18) });
+  await s.saveItem({ title: 'Jantar', start: at(0, 20), end: at(0, 21) });
+  const a = await s.saveItem({ title: 'Praia', start: at(3, 9), end: at(3, 10) });
+  const b = await s.saveItem({ title: 'Cinema', start: at(3, 9), end: at(3, 10) });
+  await s.linkOption(sch.occByKey(s.state, `item:${a.id}`), `item:${b.id}`);
+  await s.applyMoves([`item:${a.id}`, `item:${b.id}`].map((k) => ({ occ: sch.occByKey(s.state, k), start: at(0, 9), end: at(0, 10) })));
+}
+
+// Dormir todo dia 23:30–07:00 e, amanhã, Academia 6:30 (sobreposta ao Dormir que começou hoje à noite)
+async function seedNight() {
+  const s = await import('./js/store.js'); const t = await import('./js/time.js');
+  await s.updateSettings({ installHintDismissed: true, lastBackupAt: Date.now() });
+  const T = t.startOfDay(Date.now()); const at = (d, h, m = 0) => t.addDays(T, d) + (h * 60 + m) * 60000; const dk = (d) => t.dateKey(t.addDays(T, d));
+  await s.saveCommitment({ name: 'Dormir', kind: 'daily', slots: [{ id: 'a', startMin: 23 * 60 + 30, endMin: 7 * 60 }], startDate: dk(-20) });
+  await s.saveItem({ title: 'Academia', start: at(1, 6, 30), end: at(1, 7, 30) });
+  await s.saveItem({ title: 'Almoço', start: at(0, 12), end: at(0, 13) });
+}
+
+// um bloco acontecendo agora (Café 12:15, de `dur` min), colado no Banho (antes) e na Reunião (`gap` min depois)
+async function seedShort([dur, gap = 0]) {
+  const s = await import('./js/store.js'); const t = await import('./js/time.js');
+  await s.updateSettings({ installHintDismissed: true, lastBackupAt: Date.now() });
+  const T = t.startOfDay(Date.now()); const at = (h, m = 0) => T + (h * 60 + m) * 60000;
+  await s.saveItem({ title: 'Banho', start: at(11, 45), end: at(12, 15) });
+  await s.saveItem({ title: 'Café', start: at(12, 15), end: at(12, 15 + dur) });
+  await s.saveItem({ title: 'Reunião', start: at(12, 15 + dur + gap), end: at(13, 30 + dur + gap) });
+}
+
+// um avulso repetido: o mais recente fica fora de Afazeres e tem notificação 1h antes (o mais antigo, não)
+async function seedPlantao() {
+  const s = await import('./js/store.js'); const t = await import('./js/time.js');
+  await s.updateSettings({ installHintDismissed: true, lastBackupAt: Date.now() });
+  const T = t.startOfDay(Date.now()); const at = (d, h, m = 0) => t.addDays(T, d) + (h * 60 + m) * 60000;
+  await s.saveItem({ title: 'plantão', note: 'Pronto-socorro', start: at(-7, 19), end: at(-7, 23), remind: 30 });
+  await s.saveItem({ title: 'Plantão', note: 'Hospital Copa', start: at(-3, 19), end: at(-3, 23), noTodo: true, remind: 60 });
+  await s.saveItem({ title: 'Almoço', start: at(0, 12), end: at(0, 13) }); // (hoje tem uma seção em Afazeres)
+}
+
 (async () => {
   fs.mkdirSync(SHOTS, { recursive: true });
   const browser = await chromium.launch();
   const errors = [];
   let shotN = 0;
 
-  async function open(width, { layout = '2', data = true, reduced = false } = {}) {
+  async function open(width, { layout = '2', data = true, reduced = false, arg } = {}) {
     const ctx = await browser.newContext({
       ...devices['iPhone 15'], viewport: { width, height: SIZES[width] }, deviceScaleFactor: 1,
       locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', serviceWorkers: 'block', reducedMotion: reduced ? 'reduce' : 'no-preference',
@@ -123,7 +174,7 @@ async function seedSimple() {
       await page.waitForTimeout(60);
     };
     await wait(500);
-    if (data) await page.evaluate(typeof data === 'function' ? data : seed);
+    if (data) await page.evaluate(typeof data === 'function' ? data : seed, arg);
     else await page.evaluate(async () => { const s = await import('./js/store.js'); await s.updateSettings({ installHintDismissed: true, lastBackupAt: Date.now() }); });
     await page.reload({ waitUntil: 'networkidle' });
     await wait(900);
@@ -165,6 +216,7 @@ async function seedSimple() {
   }
 
   const rect = (loc) => loc.evaluate((el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; });
+  const center = (loc) => loc.evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
   const inside = (a, b, tol = 0.5) => a.l >= b.l - tol && a.r <= b.r + tol && a.t >= b.t - tol && a.b <= b.b + tol;
   const apart = (a, b) => a.r <= b.l + 0.5 || b.r <= a.l + 0.5 || a.b <= b.t + 0.5 || b.b <= a.t + 0.5;
 
@@ -413,6 +465,8 @@ async function seedSimple() {
   await menu().locator('.l2-sc-b', { hasText: 'mercado' }).click(); await wait(900);
   o = await today();
   assert(o.mercado === '20:30–21:30 planned', 'título repetido: avulso "Mercado" com a duração da última vez (1h)');
+  const merc = await S((st) => st.state.items.filter((i) => i.title === 'mercado').sort((a, b) => b.createdAt - a.createdAt)[0]);
+  assert(!merc.noTodo && merc.remind == null && merc.note === '', '… sem "Não incluir em Afazeres" nem notificação, como o da última vez');
   await A.undo();
   await page.mouse.click(tl.l + 200, y2030); await wait(800);
   await menu().locator('.as-btn.l2-kind', { hasText: 'Avulso' }).click(); await wait(800);
@@ -642,6 +696,151 @@ async function seedSimple() {
   const hb2 = (await rect(R.page.locator('.ag-head'))).b;
   assert(pr.t >= hb2 && pr.t <= hb2 + 60, '… e a linha do tempo vai direto até ele');
   await R.ctx.close();
+
+  // ---------------------------------------------------------------- correções da revisão independente
+  const anyOpen = (X) => X.page.locator('#overlays .sheet-wrap.open, #overlays .as-wrap.open').count();
+  const under = (X, p) => X.page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y)?.closest('[data-act], .tl-b'); return e ? (e.dataset.act ? `${e.dataset.act}${e.dataset.all ? `:${e.dataset.all}` : ''}` : `bloco ${e.querySelector('.tl-b-t')?.textContent.trim()}`) : '-'; }, [p.x, p.y]);
+
+  console.log('Toque duplo no "■ Terminei" e triplo no "✓ Fiz esta": os toques a mais não viram outra ação');
+  for (const W of [393, 320]) {
+    const D = await open(W, { data: seedTaps });
+    await D.scrollMin(11 * 60);
+    const fc = await center(D.page.locator('.l2-bact [data-act=l2-finish]'));
+    await D.page.touchscreen.tap(fc.x, fc.y);
+    await D.page.waitForTimeout(180); // (o 2º toque de um toque duplo: a pílula já se desenhou sob o dedo)
+    const u2 = await under(D, fc);
+    await D.page.touchscreen.tap(fc.x, fc.y);
+    await D.wait(1200);
+    let d = await D.today();
+    assert(d['Almoço com a Ana'] === '12:00–12:20 done' && d.Trabalho === '13:00–17:00 planned' && d['Reunião'] === '17:00–18:00 planned',
+      `${W} pt: toque duplo no ■ só termina o Almoço — o 2º toque (sobre "${u2}") não adianta nada ${JSON.stringify(d)}`);
+    assert(await D.page.locator('.tl-gap.l2-gap').count() === 1 && await anyOpen(D) === 0, '… o "Adiantar" continua lá (não foi fechado) e nada se abriu');
+    await D.page.locator('.tl-gap.l2-gap [data-all="1"]').click(); await D.wait(800);
+    d = await D.today();
+    assert(d.Trabalho === '12:20–16:20 ongoing' && d['Reunião'] === '16:20–17:20 planned', 'passado o instante, a pílula responde ao toque (Tudo)');
+    await D.undo(); await D.undo();
+    d = await D.today();
+    assert(d['Almoço com a Ana'] === '12:00–13:00 ongoing' && d.Trabalho === '13:00–17:00 planned' && d['Reunião'] === '17:00–18:00 planned', '↶ ↶ volta tudo como estava');
+    await D.scrollMin(8 * 60);
+    const kc = await center(D.page.locator('.l2-bact [data-act=l2-keep]').first());
+    for (let i = 0; i < 3; i++) { await D.page.touchscreen.tap(kc.x, kc.y); await D.page.waitForTimeout(120); }
+    await D.wait(1200);
+    d = await D.today();
+    assert(d.Praia === '09:00–10:00 done' && !d.Cinema && !d['Cinema [B]'], `${W} pt: toque triplo no ✓ Fiz esta: fica só a Praia, feita`);
+    assert(await anyOpen(D) === 0, '… e os toques a mais não abrem a ficha (nem o Plano B) do bloco que ficou no lugar');
+    await D.undo();
+    d = await D.today();
+    assert(d['Praia [A]'] && d['Cinema [B]'], '↶ devolve as duas opções');
+    await D.ctx.close();
+  }
+
+  console.log('Ficha: toque duplo nos botões grandes do topo (a ficha se redesenha antes de fechar)');
+  {
+    const H = await open(393, { data: seedTaps });
+    // pior caso: a ficha demora a sair do lugar ao fechar (aparelho ocupado) — o 2º toque chega com ela parada
+    await H.page.addStyleTag({ content: '.sheet-wrap.closing > .sheet { transition-delay: .45s !important; }' });
+    const cases = [
+      ['Jantar', 19 * 60, 'done', 'Jantar', '20:00–21:00 done'], // redesenha com "Desfazer conclusão" no lugar
+      ['Café', 7 * 60, 'missed', 'Café', '08:00–08:30 missed'], // … com "Marcar como feito"
+      ['Almoço com a Ana', 11 * 60, 'finish', 'Almoço com a Ana', '12:00–12:20 done'], // … com "Não aconteceu" / "Trocar pelo que fiz…"
+      ['Praia', 8 * 60, 'keep', 'Praia', '09:00–10:00 done'],
+    ];
+    for (const [title, m, hero, key, want] of cases) {
+      await H.scrollMin(m);
+      await H.block(title).locator('.tl-b-t').click(); await H.wait(800);
+      const hc = await center(H.sheet().locator(`.l2-ha[data-hero=${hero}]`));
+      await H.page.touchscreen.tap(hc.x, hc.y);
+      await H.page.waitForTimeout(150);
+      const u2 = await H.page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e?.closest('[data-hero]')?.textContent.trim() || e?.className || '-'; }, [hc.x, hc.y]);
+      await H.page.touchscreen.tap(hc.x, hc.y);
+      await H.wait(1500);
+      const d = await H.today();
+      assert(d[key] === want && await anyOpen(H) === 0, `"${hero}" com toque duplo: uma ação só (${key}: ${d[key]}; o 2º toque caiu em "${u2}")`);
+    }
+    await H.ctx.close();
+  }
+
+  console.log('⚠ de um dia cujo bloco sobreposto começou na véspera (Dormir 23:30 × Academia 6:30)');
+  for (const W of [393, 320]) {
+    const V = await open(W, { data: seedNight });
+    const wed = new Date('2026-12-30T00:00:00-03:00').getTime();
+    await V.page.locator(`.ag-week .wd[data-day="${wed}"]`).click(); await V.wait(900);
+    const wb = V.page.locator('.ag-daytitle [data-warn=conflict]');
+    assert(await wb.count() === 1 && /^Amanhã/.test(await V.page.locator('.ag-daytitle').innerText()), `${W} pt: amanhã tem ⚠`);
+    await wb.click(); await V.wait(150);
+    const blink = await V.page.locator('.tl-b.l2-blink').allInnerTexts();
+    await V.wait(1400);
+    const sel = Number(await V.page.locator('.ag-week .wd.sel').getAttribute('data-day'));
+    assert(sel === wed && /^Amanhã/.test(await V.page.locator('.ag-daytitle').innerText()) && await wb.count() === 1, 'depois do ⚠, o dia escolhido continua amanhã, com o ⚠ (a tela não volta para hoje)');
+    const headB = (await rect(V.page.locator('.ag-head'))).b;
+    const tabT = (await rect(V.page.locator('.tabbar'))).t;
+    const ac = await rect(V.page.locator(`[data-view=agenda] .tl-b[data-d0="${wed}"]`, { hasText: 'Academia' }));
+    const dor = await rect(V.block('Dormir')); // (o Dormir que começou hoje às 23:30 e vai até amanhã 7:00)
+    assert(ac.t >= headB && ac.b <= tabT && dor.b > ac.t + 20 && dor.b <= tabT, 'a sobreposição aparece: a Academia inteira e o fim do Dormir ao lado dela');
+    assert(blink.length === 1 && /Dormir/.test(blink[0]), 'o bloco que pisca continua o primeiro sobreposto (Dormir)');
+    await V.shot('aviso-vespera');
+    await V.ctx.close();
+  }
+
+  console.log('■: só a área do próprio botão termina o bloco (o canto do bloco vizinho abre o vizinho)');
+  const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  for (const W of [393, 320]) {
+    for (const dur of [15, 30, 60]) {
+      const Q = await open(W, { data: seedShort, arg: [dur] });
+      await Q.scrollMin(11 * 60);
+      const cafeT = `12:15–${hm(12 * 60 + 15 + dur)}`;
+      const fin = Q.page.locator('.l2-bact [data-act=l2-finish]');
+      const fb = await rect(fin);
+      const ban = await rect(Q.block('Banho'));
+      const cafe = await rect(Q.block('Café'));
+      const reu = await rect(Q.block('Reunião'));
+      assert(fb.b <= reu.t + 0.5 && fb.t >= ban.b - 0.5 && inside(fb, cafe, 0.5), `${W} pt, Café de ${dur} min: o ■ fica no horário do Café, sem cobrir a Reunião nem o Banho`);
+      if (dur < 45) assert(await fin.evaluate((b) => { const s = getComputedStyle(b, '::after'); return parseFloat(s.top) === 0 && parseFloat(s.bottom) === 0 && parseFloat(s.left) < 0; }), '… e, no bloco baixo, o toque maior do ■ é só para os lados');
+      for (const dy of [4, 8]) {
+        await Q.page.touchscreen.tap(reu.r - 14, reu.t + dy); await Q.wait(800);
+        const st = await Q.sheet().locator('.occ-title').allInnerTexts();
+        assert(st.length === 1 && /Reunião/.test(st[0]) && (await Q.today())['Café'] === `${cafeT} ongoing`, `toque ${dy} pt abaixo do topo da Reunião, no canto direito: abre a ficha da Reunião (o Café continua)`);
+        await Q.sheet().locator('[data-sheet=left]').click(); await Q.wait(600);
+      }
+      await Q.page.touchscreen.tap(ban.r - 14, ban.b - 4); await Q.wait(800);
+      const sb = await Q.sheet().locator('.occ-title').allInnerTexts();
+      assert(sb.length === 1 && /Banho/.test(sb[0]) && (await Q.today())['Café'] === `${cafeT} ongoing`, 'toque no canto de baixo do Banho: abre a ficha do Banho');
+      await Q.sheet().locator('[data-sheet=left]').click(); await Q.wait(600);
+      if (dur === 15) await Q.shot('terminei-15min');
+      const fc = await center(fin);
+      await Q.page.touchscreen.tap(fc.x, fc.y); await Q.wait(800);
+      assert((await Q.today())['Café'] === '12:15–12:20 done', 'o ■ continua terminando o Café');
+      await Q.ctx.close();
+    }
+    // um horário vazio logo abaixo do bloco que está acontecendo (Café 12:15–13:15, livre até 14:15)
+    const F = await open(W, { data: seedShort, arg: [60, 60] });
+    await F.scrollMin(11 * 60);
+    const ffb = await rect(F.page.locator('.l2-bact [data-act=l2-finish]'));
+    const fcafe = await rect(F.block('Café'));
+    await F.page.touchscreen.tap((ffb.l + ffb.r) / 2, fcafe.b + 6); await F.wait(900);
+    assert(/Este horário está livre/.test((await F.menu().locator('.as-title').allInnerTexts()).join()) && (await F.today())['Café'] === '12:15–13:15 ongoing',
+      `${W} pt: toque num horário vazio logo abaixo do bloco, sob o ■: abre o menu de adicionar (não termina o Café)`);
+    await F.ctx.close();
+  }
+
+  console.log('Atalho de avulso repetido: o mesmo avulso da última vez');
+  {
+    const P = await open(393, { data: seedPlantao });
+    await P.page.locator('[data-view=agenda] .fab').click(); await P.wait(800);
+    const chip = P.menu().locator('.l2-sc-b[data-sc=title]');
+    assert(await chip.count() === 1 && /^Plantão · 4h$/.test((await chip.innerText()).replace(/\s+/g, ' ').trim()), '"Plantão · 4h" nos atalhos (os dois contam como o mesmo título)');
+    await chip.click(); await P.wait(900);
+    const rec = await P.S((st) => st.state.items.filter((i) => /plant/i.test(i.title)).sort((a, b) => b.createdAt - a.createdAt)[0]);
+    assert(rec.title === 'Plantão' && rec.noTodo === true && rec.remind === 60 && rec.note === '' && (await P.today())['Plantão'] === '13:00–17:00 planned',
+      `o novo Plantão vem como o da última vez: "Não incluir em Afazeres" e a notificação 1h antes (sem a observação) ${JSON.stringify({ noTodo: rec.noTodo, remind: rec.remind, note: rec.note })}`);
+    await P.page.locator('.ag-head [data-mode=todos]').click(); await P.wait(800);
+    const todayRows = (await P.page.locator('.ag-todos .sec-h[data-today] + .group .occ-row .row-title').allInnerTexts()).map((x) => x.trim());
+    assert(todayRows.includes('Almoço') && !todayRows.some((x) => /lantão/.test(x)), `… e não aparece em Afazeres (hoje: ${JSON.stringify(todayRows)})`);
+    await P.page.locator('.ag-todos [data-mode=day]').click(); await P.wait(600);
+    await P.undo();
+    assert(!(await P.today())['Plantão'] && await P.S((st) => st.state.items.length) === 3, '↶ desfaz o atalho');
+    await P.ctx.close();
+  }
 
   console.log('\nCapturas em:', SHOTS);
   console.log('ERROS DE CONSOLE:', errors.length ? errors.join('\n') : 'nenhum');

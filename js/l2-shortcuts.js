@@ -29,7 +29,7 @@ const byUse = (a, b) => b.n - a.n || b.last - a.last;
 /**
  * Atalhos, na ordem: regiões do "Ir para" (até 4), locais mais visitados (até 3), títulos de avulsos
  * repetidos (até 3) — no máximo 8. Regiões e locais apagados não aparecem.
- * -> [{ type: 'region'|'place'|'title', id?, title?, name, minutes, place? }]
+ * -> [{ type: 'region'|'place'|'title', id?, title?, name, minutes, place?, noTodo?, remind? }]
  */
 export function agendaShortcuts(st = state, now = Date.now()) {
   const since = now - WINDOW;
@@ -73,7 +73,8 @@ export function agendaShortcuts(st = state, now = Date.now()) {
       return { type: 'place', id: x.p.id, name: x.p.name, place: x.p, minutes: Math.max(15, Math.round(avg / 15) * 15) };
     });
 
-  // 3) títulos de horários avulsos que você repete (2 vezes ou mais), com a duração da última vez
+  // 3) títulos de horários avulsos que você repete (2 vezes ou mais): o mesmo avulso da última vez — a duração,
+  //    "Não incluir em Afazeres" e a notificação do mais recente com esse título (a observação não vem junto)
   const byTitle = new Map();
   for (const i of items) {
     if (i.goto || i.start < since) continue;
@@ -87,7 +88,10 @@ export function agendaShortcuts(st = state, now = Date.now()) {
     byTitle.set(k, x);
   }
   const titles = [...byTitle.values()].filter((x) => x.n >= 2).sort(byUse).slice(0, MAX_TITLES)
-    .map((x) => ({ type: 'title', title: String(x.recent.title).trim(), name: String(x.recent.title).trim(), minutes: minutesOf(x.recent) }));
+    .map((x) => ({
+      type: 'title', title: String(x.recent.title).trim(), name: String(x.recent.title).trim(), minutes: minutesOf(x.recent),
+      noTodo: !!x.recent.noTodo, remind: x.recent.remind ?? null,
+    }));
 
   return [...regions, ...topPlaces, ...titles].slice(0, MAX_ALL);
 }
@@ -103,7 +107,7 @@ export async function createFromShortcut(sc, { start, end = null, prefill = {} }
   const minutes = end && end > start ? Math.round((end - start) / MIN) : sc.minutes;
   if (sc.type === 'region') return createGotoItem(sc.id, { start, minutes, prefill });
   if (sc.type === 'place') return createVisitAt(sc.id, { start, minutes, prefill });
-  return createItemAt(sc.title, { start, minutes, prefill });
+  return createItemAt(sc.title, { start, minutes, prefill, noTodo: !!sc.noTodo, remind: sc.remind ?? null });
 }
 
 function chipHtml(sc, i) {
